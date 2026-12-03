@@ -1,0 +1,28 @@
+// Every public destination, shown in the header on every public page.
+// Two balanced rows: what you can explore and use, then who we are and how to
+// stay in touch. `mid` and `short` are shorter labels for tablet and phone
+// widths so everything stays visible without shrinking text.
+export const navRows = [
+  [
+    { href: '/', label: 'Home' },
+    { href: '/additives', label: 'Food Database', short: 'Database', match: ['/additives', '/ingredients'] },
+    { href: '/book', label: 'The Book', short: 'Book' },
+    { href: '/barcode-challenge', label: 'Barcode Challenge', mid: 'Challenge', short: 'Challenge' },
+    { href: '/community', label: 'Community' },
+    { href: '/join-us', label: 'Help Shape Us', short: 'Help Shape', match: ['/join-us'] },
+  ],
+  [
+    { href: '/story', label: 'My Story' },
+    { href: '/trisha-britton', label: 'Meet Trisha' },
+    { href: '/brainz', label: 'Brainz Magazine', mid: 'Brainz', short: 'Brainz' },
+    { href: '/#our-app', label: 'Our App' },
+    { href: '/socials', label: 'Socials' },
+    { href: '#footer', label: 'Contact', anchor: true },
+  ],
+];
+
+export function isCurrent(link, pathname) {
+  if (link.anchor || link.href.includes('#')) return false;
+  if (link.match) return link.match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  return pathname === link.href;
+}

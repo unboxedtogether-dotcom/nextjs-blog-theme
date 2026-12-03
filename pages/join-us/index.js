@@ -17,9 +17,9 @@ const coming = [
     icon: <path d="M4 5v14M7 5v14M10 5v14M14 5v14M17 5v14M20 5v14" />,
   },
   {
-    status: 'Coming soon',
+    status: 'Available now',
     title: 'Food & Ingredient Database',
-    text: 'A searchable resource to make information about food ingredients and additives easier to understand.',
+    text: 'A searchable resource that makes information about food ingredients and additives easier to understand.',
     icon: <path d="M4 7h16M4 12h16M4 17h10M18 15l2 2-2 2" />,
   },
   {

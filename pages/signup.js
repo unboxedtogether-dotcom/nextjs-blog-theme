@@ -6,8 +6,9 @@ import AuthShell from '../components/auth/AuthShell';
 import FormMessage from '../components/auth/FormMessage';
 import SEO from '../components/SEO';
 import { useAuth } from '../components/auth/AuthProvider';
-import { friendlyAuthError, isAlreadyRegisteredError } from '../utils/auth-errors';
+import { friendlyAuthError, isAlreadyRegisteredError, safeReturnPath } from '../utils/auth-errors';
 import { rememberAccount } from '../utils/member-cookie';
+import { loginHref, rememberReturnPath } from '../utils/membership-prompt';
 
 export default function Signup() {
   const router = useRouter();
@@ -18,6 +19,9 @@ export default function Signup() {
   const [sentTo, setSentTo] = useState('');
 
   useEffect(() => { if (!loading && user) router.replace('/members'); }, [loading, user, router]);
+  // The public page the visitor was exploring (?next=), kept so the welcome
+  // questionnaire can offer a way back once it is finished. Same-site paths only.
+  const returnTo = safeReturnPath(router.query.next, '');
 
   const submit = async (event) => {
     event.preventDefault();
@@ -33,6 +37,7 @@ export default function Signup() {
         ...(ref ? { referral_token: ref } : {}),
       });
       rememberAccount();
+      if (returnTo) rememberReturnPath(returnTo);
       if (created.emailVerified) {
         window.location.href = '/onboarding';
         return;
@@ -52,7 +57,7 @@ export default function Signup() {
   return (
     <>
       <SEO title="Join Unboxed Together" description="Create your free Unboxed Together member account." path="/signup" />
-      <AuthShell badge="Free membership" title="Start your Unboxed journey" intro="Membership is completely free. Create your account to search additives, understand ingredients and begin tracking what changes for you." footer={<><p>Already a member? <Link href="/login">Log in</Link></p><p className="auth-skip"><Link href="/home">Skip for now and explore the website</Link>. You can join later.</p></>}>
+      <AuthShell badge="Free membership" title="Start your Unboxed journey" intro="Membership is completely free. Create your account to search additives, understand ingredients and begin tracking what changes for you." footer={<><p>Already a member? <Link href={loginHref(returnTo)}>Log in</Link></p><p className="auth-skip"><Link href={returnTo || '/'}>Skip for now and {returnTo ? 'go back to what you were reading' : 'explore the website'}</Link>. You can join later.</p></>}>
         <form className="auth-form" onSubmit={submit} noValidate>
           <FormMessage error={status.error} success={status.success} />
           {status.existing && <p className="field-help"><Link href="/login">Log in</Link> · <Link href="/forgot-password">Reset your password</Link></p>}

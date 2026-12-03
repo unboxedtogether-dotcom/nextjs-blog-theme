@@ -5,7 +5,7 @@ import { useAuth } from './auth/AuthProvider';
 import SocialLinks from './SocialLinks';
 
 const quickLinks = [
-  ['/home', 'Home'],
+  ['/', 'Home'],
   ['/additives', 'Food Database'],
   ['/book', 'The Book'],
   ['/story', 'My Story'],
@@ -14,6 +14,7 @@ const quickLinks = [
   ['/barcode-challenge', '30-Day Barcode Challenge'],
   ['/brainz', 'Brainz Magazine'],
   ['/socials', 'Socials'],
+  ['/join-us', 'Help shape Unboxed Together'],
 ];
 
 const guestLinks = [
@@ -23,6 +24,7 @@ const guestLinks = [
 
 const memberLinks = [
   ['/members', 'Member dashboard'],
+  ['/members/progress', 'My progress'],
   ['/members/profile', 'Account settings'],
 ];
 
