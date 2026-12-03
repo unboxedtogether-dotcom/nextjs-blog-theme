@@ -1,14 +1,18 @@
 import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { loginHref } from '../utils/membership-prompt';
 import Layout from '../components/Layout';
 import SEO from '../components/SEO';
 import { BrandImage } from '../components/BrandLogo';
 import { useAuth } from '../components/auth/AuthProvider';
+import JoinOrDashboard from '../components/membership/JoinOrDashboard';
 import { siteConfig } from '../utils/site-config';
 
 const upcoming = ['Group discussions', 'Community activities', 'App integration'];
 
 export default function Community() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const router = useRouter();
   return (
     <Layout>
       <SEO title={siteConfig.seo.community.title} description={siteConfig.seo.community.description} path="/community" />
@@ -19,9 +23,8 @@ export default function Community() {
             <h1>A place to learn, connect and support one another.</h1>
             <p className="ut-lead">Create your free member profile, tell us what brings you here and explore the support available.</p>
             <div className="button-row">
-              {user
-                ? <Link href="/members" className="ut-btn ut-btn--primary">Go to my dashboard</Link>
-                : <><Link href="/signup" className="ut-btn ut-btn--primary">Join for free</Link><Link href="/login" className="ut-btn ut-btn--secondary">Log in</Link></>}
+              <JoinOrDashboard />
+              {!loading && !user && <Link href={loginHref(router.asPath)} className="ut-btn ut-btn--secondary">Log in</Link>}
             </div>
           </div>
           <BrandImage variant="horizontal" className="simple-hero__logo" alt="Unboxed Together logo" sizes="260px" priority />

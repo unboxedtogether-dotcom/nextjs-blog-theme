@@ -71,7 +71,7 @@ function SettingsContent({ initial, email }) {
     const response = await fetch('/api/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation }) });
     if (!response.ok) { const data = await response.json().catch(() => ({})); return setStatus({ area: 'delete', loading: false, error: data.error || 'Account deletion could not be completed.', success: '' }); }
     forgetAccount();
-    window.location.href = '/home';
+    window.location.href = '/';
     return undefined;
   };
 

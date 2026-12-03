@@ -6,6 +6,7 @@ import BrandLogo from '../components/BrandLogo';
 import { useMemberData } from '../utils/use-member-data';
 import { emptyAnswers, healthSectionNumbers, privacyContactEmail, privacyNoticePath, questionnaireSections, sectionFields } from '../utils/welcome-questionnaire.mjs';
 import BrandLoader from '../components/BrandLoader';
+import { clearReturnPath, readReturnPath } from '../utils/membership-prompt';
 
 const pageTitle = 'Welcome questionnaire | Unboxed Together';
 const pageDescription = 'Tell Unboxed Together about you, what matters to you and what would make everyday life a little easier.';
@@ -112,7 +113,8 @@ function QuestionnaireForm({ initial }) {
             <p className="onboarding-count">Answers saved</p>
             <h1>Thank you.</h1>
             <p>Your answers are saved to your account. You can come back to review or update them at any time from your dashboard or profile.</p>
-            <div className="finish-actions"><Link className="member-button" href="/members">Go to my dashboard</Link><button className="member-button secondary" type="button" onClick={() => goTo(0)}>Review my answers</button></div>
+            <div className="finish-actions"><Link className="member-button" href="/members" onClick={clearReturnPath}>Go to my dashboard</Link><button className="member-button secondary" type="button" onClick={() => goTo(0)}>Review my answers</button></div>
+            <ReturnLink />
           </div>
         ) : (
           <form onSubmit={(event) => { event.preventDefault(); save(afterContinue); }} noValidate>
@@ -269,4 +271,12 @@ function Field({ field, question, labelId, value, answers, setAnswer }) {
       {field.help && <p className="wq-help">{field.help}</p>}
     </div>
   );
+}
+
+// Offers a way back to the public page a new member was exploring before they joined.
+function ReturnLink() {
+  // The finished screen only renders in the browser, after the answers load.
+  const [path] = useState(readReturnPath);
+  if (!path) return null;
+  return <p className="onboarding-return"><Link href={path} onClick={clearReturnPath}>Or continue where you left off</Link></p>;
 }

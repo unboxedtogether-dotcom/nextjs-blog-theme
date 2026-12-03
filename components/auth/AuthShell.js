@@ -15,7 +15,7 @@ export default function AuthShell({ eyebrow, badge, title, intro, children, foot
         <p className="auth-note">Clearer food choices, without fear or judgement.</p>
       </section>
       <section className="auth-form-panel">
-        <Link href="/home" className="auth-back">Back to Unboxed Together</Link>
+        <Link href="/" className="auth-back">Back to Unboxed Together</Link>
         <div className="auth-card">
           {children}
           {footer && <div className="auth-footer">{footer}</div>}
