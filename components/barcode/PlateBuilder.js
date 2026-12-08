@@ -15,7 +15,7 @@ const cookColour = {
 };
 const cookFat = {
   'Extra virgin olive oil': 'a drizzle of extra virgin olive oil', 'Nuts and seeds': 'a sprinkle of nuts or seeds', Avocado: 'some sliced avocado',
-  'A little butter or ghee': 'a little butter or ghee', 'Rapeseed oil': 'a little rapeseed oil for cooking',
+  'A little butter or ghee': 'a little butter or ghee',
 };
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
