@@ -109,9 +109,13 @@ export const siteConfig = {
       title: 'Community | Unboxed Together',
       description: 'A place to learn, connect and support one another. Create your free Unboxed Together member profile.',
     },
+    foodNetwork: {
+      title: 'Local Food Network: Find Farm Shops and Local Food Suppliers | Unboxed Together',
+      description: 'Search approved local farms, farm shops, butchers, bakeries, dairies and growers near you. Find your food, know its source and support your community.',
+    },
     barcodeChallenge: {
-      title: 'The 30-Day Barcode Challenge — Coming Soon | Unboxed Together',
-      description: 'A practical challenge encouraging people to explore everyday ingredients, understand food labels and discover alternatives.',
+      title: 'The 30-Day Barcode Challenge: Understand Your Food | Unboxed Together',
+      description: 'A free 30-day challenge to understand food ingredients, labels, additives and gut health, find local food suppliers and notice how different food choices make you feel.',
     },
   },
 

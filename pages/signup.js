@@ -9,6 +9,7 @@ import { useAuth } from '../components/auth/AuthProvider';
 import { friendlyAuthError, isAlreadyRegisteredError, safeReturnPath } from '../utils/auth-errors';
 import { rememberAccount } from '../utils/member-cookie';
 import { loginHref, rememberReturnPath } from '../utils/membership-prompt';
+import { CHALLENGE_JOIN_PATH, hasChallengeIntent } from '../utils/barcode-challenge/intent';
 
 export default function Signup() {
   const router = useRouter();
@@ -18,7 +19,7 @@ export default function Signup() {
   // Set once the account is created and is waiting for its email to be confirmed.
   const [sentTo, setSentTo] = useState('');
 
-  useEffect(() => { if (!loading && user) router.replace('/members'); }, [loading, user, router]);
+  useEffect(() => { if (!loading && user) router.replace(hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/members'); }, [loading, user, router]);
   // The public page the visitor was exploring (?next=), kept so the welcome
   // questionnaire can offer a way back once it is finished. Same-site paths only.
   const returnTo = safeReturnPath(router.query.next, '');
@@ -35,11 +36,13 @@ export default function Signup() {
         full_name: form.name.trim(),
         marketing_consent: form.marketing,
         ...(ref ? { referral_token: ref } : {}),
+        // Lets the confirmation link return to the challenge even when it is opened on another device.
+        ...(hasChallengeIntent() ? { join_intent: 'barcode-challenge' } : {}),
       });
       rememberAccount();
       if (returnTo) rememberReturnPath(returnTo);
       if (created.emailVerified) {
-        window.location.href = '/onboarding';
+        window.location.href = hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/onboarding';
         return;
       }
       setStatus({ loading: false, error: '', success: '' });
@@ -96,7 +99,7 @@ function CheckInbox({ email, password, name, marketing, referral, onChangeEmail 
     try {
       const again = await signup(email, password, { full_name: name, marketing_consent: marketing, ...(referral ? { referral_token: referral } : {}) });
       if (again.emailVerified) {
-        window.location.href = '/onboarding';
+        window.location.href = hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/onboarding';
         return;
       }
       setResend({ loading: false, error: '', success: 'If your account still needs confirming, a new link is on its way. Only one email can be sent every 15 minutes, so please also check for the earlier one.' });

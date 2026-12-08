@@ -52,6 +52,7 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
         </header>
         <nav className="dashboard-nav" aria-label="Dashboard sections">
           {sectionLinks.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
+          <Link href="/members/barcode-challenge">My Barcode Challenge</Link>
           <Link href="/members/progress">My progress</Link>
           <Link href="/members/forms">My forms &amp; assessments</Link>
           <Link href="/members/refer-a-friend">Refer a friend</Link>
@@ -70,6 +71,13 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
               </>
             ) : <ProfileSummary profile={profile} about={about} onEdit={() => setEditing(true)} />}
           </section>
+
+          <Link className="dashboard-card dashboard-card-primary" href="/members/barcode-challenge">
+            <span>My Barcode Challenge</span>
+            <h2>The 30-Day Barcode Challenge</h2>
+            <p>Join for free, download your guide, choose your start date and follow your 30 days.</p>
+            <strong>Open My Barcode Challenge →</strong>
+          </Link>
 
           <div id="my-welcome-form"><WelcomeFormCard questionnaire={initial.questionnaire} /></div>
           <div id="my-subscription"><SubscriptionCard profile={profile} /></div>

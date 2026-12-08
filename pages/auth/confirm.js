@@ -6,6 +6,7 @@ import AuthShell from '../../components/auth/AuthShell';
 import FormMessage from '../../components/auth/FormMessage';
 import SEO from '../../components/SEO';
 import { friendlyAuthError } from '../../utils/auth-errors';
+import { CHALLENGE_JOIN_PATH, hasChallengeIntent } from '../../utils/barcode-challenge/intent';
 
 // Every Identity email link lands here. Signed-in members then go to
 // /members, which opens the welcome form only if it is still unfinished.
@@ -18,6 +19,8 @@ export default function ConfirmAuth() {
       if (!result) return router.replace('/login');
       if (result.type === 'recovery') return router.replace('/reset-password');
       if (result.type === 'invite') return setInviteToken(result.token);
+      // Someone who asked to join the Barcode Challenge goes straight back to it.
+      if (hasChallengeIntent() || (result.type === 'confirmation' && result.user?.userMetadata?.join_intent === 'barcode-challenge')) return router.replace(CHALLENGE_JOIN_PATH);
       return router.replace('/members');
     }).catch((callbackError) => {
       // Confirmation links work once and expire. Most failures mean the link
