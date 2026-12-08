@@ -34,3 +34,8 @@
   from = "/ingredients"
   to = "/additives?type=ingredients"
   status = 301
+
+# The full Barcode Challenge guide is only served by this function to signed-in
+# participants. Its artwork lives outside /public so it has no public URL.
+[functions.barcode-guide]
+  included_files = ["netlify/private/barcode-guide/**"]

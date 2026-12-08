@@ -12,6 +12,7 @@ const quickLinks = [
   ['/trisha-britton', 'Meet Trisha Britton, RN'],
   ['/community', 'Community'],
   ['/barcode-challenge', '30-Day Barcode Challenge'],
+  ['/local-food-network', 'Local Food Network'],
   ['/brainz', 'Brainz Magazine'],
   ['/socials', 'Socials'],
   ['/join-us', 'Help shape Unboxed Together'],

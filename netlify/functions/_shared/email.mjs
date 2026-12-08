@@ -73,6 +73,7 @@ const reminderFooter = (reason) => `You are receiving this because ${reason}. <a
 // Bumped whenever a template's wording changes, and stored with each email.
 export const templateVersions = {
   interest_confirmation: 'v1', member_welcome: 'v1', welcome_reminder: 'v2', checkin_reminder: 'v2', baseline_reminder: 'v1', friend_referral: 'v3',
+  food_network_admin_notice: 'v1', supplier_application_received: 'v1', challenge_reminder: 'v1',
 };
 
 const templates = {
@@ -191,6 +192,59 @@ const templates = {
         footer: reminderFooter('you created an Unboxed Together account'),
       }),
       text: `Hi ${firstName || 'there'},\n\nThank you for joining Unboxed Together. Your short welcome form has not been filled in yet. It only takes a few minutes: ${dashboard}\n\nTurn reminders off: ${preferencesUrl()}\n\nLee\nUnboxed Together`,
+      unsubscribeUrl: preferencesUrl(),
+    };
+  },
+  // To the team inbox. Names the business only; every other detail stays in the team area.
+  food_network_admin_notice: ({ kind, businessName }) => {
+    const link = `${siteUrl()}/members/admin?tab=food_network`;
+    const what = kind === 'nomination' ? 'A member has recommended a local food supplier' : 'A new supplier has applied to join the Local Food Network';
+    return {
+      subject: `${what}: ${businessName}`.slice(0, 150),
+      html: brandedEmail({
+        preheader: 'Waiting for review in the team area.',
+        heading: what,
+        paragraphs: [`<strong>${escapeHtml(businessName)}</strong> is waiting for review. Nothing is published until an authorised admin approves it.`],
+        button: { href: link, label: 'Review in the team area' },
+        footer: 'Sent to the Unboxed Together team inbox.',
+      }),
+      text: `${what}: ${businessName}. Review it in the team area: ${link}`,
+    };
+  },
+  // Receipt to the person who applied. No review notes or decisions are included.
+  supplier_application_received: ({ contactName, businessName }) => ({
+    subject: 'We have received your Local Food Network application',
+    html: brandedEmail({
+      preheader: 'Thank you for applying to the Unboxed Together Local Food Network.',
+      heading: 'Thank you for applying',
+      paragraphs: [
+        `Hi ${escapeHtml(contactName || 'there')},`,
+        `Thank you for applying to list <strong>${escapeHtml(businessName)}</strong> in the Unboxed Together Local Food Network.`,
+        'Lee or Trisha will review your application against our published criteria and may contact you with questions. Nothing is published until we have agreed the details with you.',
+        'If you need to update anything in the meantime, simply reply to this email or contact support@unboxedtogether.com.',
+      ],
+      button: { href: `${siteUrl()}/local-food-network`, label: 'View the Local Food Network' },
+      footer: 'You are receiving this because you applied to join the Unboxed Together Local Food Network.',
+    }),
+    text: `Hi ${contactName || 'there'},\n\nThank you for applying to list ${businessName} in the Unboxed Together Local Food Network. We will review your application and may contact you with questions. Nothing is published until we have agreed the details with you.\n\nLee\nUnboxed Together`,
+  }),
+  // Opt-in only. Names the check-in, never any answers or scores.
+  challenge_reminder: ({ firstName, label, day }) => {
+    const link = `${siteUrl()}/members/barcode-challenge`;
+    return {
+      subject: `Barcode Challenge: your ${label.toLowerCase()} is open`,
+      html: brandedEmail({
+        preheader: `Day ${day} of your 30-Day Barcode Challenge.`,
+        heading: `Day ${day}: time for your ${label.toLowerCase()}`,
+        paragraphs: [
+          `Hi ${escapeHtml(firstName || 'there')},`,
+          `You have reached Day ${day} of the 30-Day Barcode Challenge. Your ${escapeHtml(label.toLowerCase())} is open whenever you have a few minutes.`,
+          'Missed a day, or not noticed anything yet? That is completely fine — every answer is useful, and there is no wrong way to do this.',
+        ],
+        button: { href: link, label: 'Open My Barcode Challenge' },
+        footer: reminderFooter('you asked for Barcode Challenge check-in reminders'),
+      }),
+      text: `Hi ${firstName || 'there'},\n\nYou have reached Day ${day} of the 30-Day Barcode Challenge. Your ${label.toLowerCase()} is open: ${link}\n\nTurn reminders off: ${preferencesUrl()}\n\nLee\nUnboxed Together`,
       unsubscribeUrl: preferencesUrl(),
     };
   },
