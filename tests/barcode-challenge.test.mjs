@@ -6,6 +6,18 @@ import {
 } from '../utils/barcode-challenge/schedule.mjs';
 import { distanceMiles, slugify, safeUrl, ukPostcodePattern, formatDistance } from '../utils/food-network.mjs';
 import { references } from '../utils/barcode-challenge/references.mjs';
+import { nutrients } from '../utils/barcode-challenge/content-body.mjs';
+import { plateGroups, swapCategories } from '../utils/barcode-challenge/content-food.mjs';
+
+test('cooking oil guidance and plate choices do not suggest rapeseed oil', () => {
+  const oils = nutrients.find((nutrient) => nutrient.id === 'oils');
+  const oilSwaps = swapCategories.find((category) => category.category === 'Cooking oils');
+  const fats = plateGroups.find((group) => group.key === 'fat');
+  for (const content of [oils, oilSwaps, fats]) {
+    assert.ok(content);
+    assert.doesNotMatch(JSON.stringify(content), /\b(?:rape[ -]?seed|canola|colza)\b/i);
+  }
+});
 
 test('date helpers handle month and year boundaries', () => {
   assert.equal(addDays('2026-12-30', 3), '2027-01-02');

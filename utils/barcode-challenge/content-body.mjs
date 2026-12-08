@@ -108,7 +108,6 @@ export const nutrients = [
       { name: 'Extra virgin olive oil', made: 'Mechanically pressed from olives, unrefined', fats: 'Mostly monounsaturated', uses: 'Everyday cooking, roasting, dressings', note: 'Keeps more natural polyphenols. Suitable for normal home frying and roasting.' },
       { name: 'Refined olive oil', made: 'Refined, often blended ("olive oil", "light")', fats: 'Mostly monounsaturated', uses: 'Higher-heat cooking, neutral taste', note: 'Fewer polyphenols than extra virgin.' },
       { name: 'Avocado oil', made: 'Pressed or refined', fats: 'Mostly monounsaturated', uses: 'Cooking, dressings', note: 'Usually more expensive.' },
-      { name: 'Rapeseed oil', made: 'Cold pressed or refined (most "vegetable oil" in the UK)', fats: 'Mostly monounsaturated, some omega-3', uses: 'General cooking, baking', note: 'Often grown in the UK; low in saturated fat.' },
       { name: 'Sunflower oil', made: 'Usually solvent extracted and refined', fats: 'Mostly polyunsaturated (omega-6)', uses: 'General cooking', note: 'Oxidises more readily under prolonged heat; avoid repeated reuse.' },
       { name: 'Vegetable oil blends', made: 'Refined blends — check the label', fats: 'Varies', uses: 'General and deep frying', note: 'The label tells you which oils are inside.' },
       { name: 'Coconut oil', made: 'Pressed ("virgin") or refined', fats: 'Mostly saturated', uses: 'Occasional cooking, flavour', note: 'High in saturated fat — use in moderation.' },
@@ -116,7 +115,7 @@ export const nutrients = [
       { name: 'Ghee', made: 'Butter with milk solids removed', fats: 'Mostly saturated', uses: 'Higher-heat frying, flavour', note: 'Higher saturated fat — use in moderation.' },
       { name: 'Animal fats (lard, dripping)', made: 'Rendered animal fat', fats: 'Mostly saturated and monounsaturated', uses: 'Roasting, traditional cooking', note: 'Higher saturated fat — use in moderation.' },
     ],
-    foods: ['Extra virgin olive oil', 'Cold-pressed rapeseed oil', 'Small amounts of butter or ghee'],
+    foods: ['Extra virgin olive oil', 'Small amounts of butter or ghee'],
     meals: ['Vegetables roasted in olive oil', 'Eggs fried in a little butter'],
     evidence: [
       { level: 'established', text: 'Unsaturated oils are recommended over saturated fats; repeatedly heated frying oils degrade.' },
