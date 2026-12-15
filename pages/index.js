@@ -235,7 +235,7 @@ export default function Home({ photos }) {
           </div>
           <div className="hp-founders__grid">
             <Founder profile={founderProfiles.lee} photo={lee.photo} position="50% 35%" links={{ profile: '/story', profileLabel: 'Read Lee’s story', brainz: lee.brainzProfileUrl }} />
-            <Founder profile={founderProfiles.trisha} photo={photos.portrait} position="50% 25%" links={{ profile: trisha.profilePath, profileLabel: 'Meet Trisha', brainz: trisha.brainzProfileUrl }} />
+            <Founder profile={founderProfiles.trisha} photo={photos.portrait} position="50% 25%" links={{ profile: trisha.profilePath, profileLabel: 'About Trisha', brainz: trisha.brainzProfileUrl }} />
           </div>
           <p className="hp-founders__together">{founderProfiles.intro[founderProfiles.intro.length - 1]}</p>
         </div>

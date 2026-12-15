@@ -2540,6 +2540,8 @@ section[id], [id="footer"] { scroll-margin-top: 6rem; }
 .interest-card p { margin: 0; color: var(--brand-grey); font-size: 1rem; line-height: 1.6; }
 
 .founders-intro { max-width: 46rem; margin-bottom: clamp(2rem, 4vw, 3rem); }
+.team-hero__content { position: relative; }
+.team-hero__content .profile-hero__subtitle { margin: 1rem 0 0.75rem; color: var(--brand-blue); }
 .duo { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: clamp(0.75rem, 2vw, 1.5rem); }
 .duo__person { display: flex; flex-direction: column; align-self: stretch; overflow: hidden; margin: 0; border: 1px solid var(--brand-grey-200); border-radius: var(--radius-lg); background: white; box-shadow: var(--shadow-card); }
 .duo__person .contributor-photo { aspect-ratio: 4 / 3; border-radius: 0; }
@@ -2549,6 +2551,7 @@ section[id], [id="footer"] { scroll-margin-top: 6rem; }
 .duo__title > span { white-space: nowrap; }
 .duo__sep { margin-right: 0.5rem; color: var(--brand-blue-100); }
 .duo__bio { margin: 0; color: var(--brand-grey); font-size: 1rem; line-height: 1.65; }
+.duo__profile-link { display: inline-block; margin-top: 1rem; }
 .duo__link { display: grid; width: 2.5rem; height: 2.5rem; place-items: center; border-radius: 50%; color: white; background: var(--brand-blue); font-family: var(--font-heading); font-size: 1.4rem; font-weight: 800; box-shadow: var(--shadow-blue); }
 
 .article-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { completeGuide,educationRequest,useEducation,dateLabel,priceLabel } from './Publications';
-import { defaultNavigation } from '../../utils/site-navigation';
+import { defaultNavigation, updateLegacyNavigation } from '../../utils/site-navigation';
 
 const root='/api/admin/education';
 const fresh={slug:'',category:'guides',title:'',author:'Unboxed Together',summary:'',description:'',status:'draft',price_type:'free',online:true,downloadable:false,printable:false,watermark:true,format:'Digital guide',amount:499,currency:'gbp'};
@@ -67,7 +67,7 @@ function AccessEditor({data,save}) {
 }
 
 function SiteEditor({data,save}) {
-  const provided=data.links || defaultNavigation;
+  const provided=data.links ? updateLegacyNavigation(data.links) : defaultNavigation;
   const [links,setLinks]=useState(() => [...provided,...defaultNavigation.filter((link) => !provided.some((item) => item.href===link.href)),...data.products.filter((item) => !provided.some((link) => link.href===`/education/${item.slug}`)).map((item) => ({href:`/education/${item.slug}`,label:item.title,group:'off'}))]);
   const [campaign,setCampaign]=useState(data.campaigns[0] || {id:'',product:'',headline:'',description:'',priority:0,audience:'all',paths:[]});
   const patch=(key,value) => setCampaign((old) => ({...old,[key]:value}));

@@ -97,9 +97,9 @@ export const siteConfig = {
       title: 'Brainz Magazine | Unboxed Together',
       description: 'Brainz Magazine articles and features from Unboxed Together Executive Contributors Lee Jones and Trisha Britton, RN.',
     },
-    trishaBritton: {
-      title: 'Meet Trisha Britton, RN | Unboxed Together',
-      description: 'Trisha Britton, RN is a Neuroregulation & Integrative Health Practitioner and Brainz Magazine Executive Contributor exploring nervous system regulation, burnout, recovery and whole-person wellbeing.',
+    meetTheTeam: {
+      title: 'Meet the Team | Unboxed Together',
+      description: 'Meet Lee Jones and Trisha Britton, RN, the founders behind Unboxed Together, and learn how they connect food education with everyday wellbeing.',
     },
     book: {
       title: 'Unboxed: The Dirty Secret Hiding in Our Diet | Lee Jones',

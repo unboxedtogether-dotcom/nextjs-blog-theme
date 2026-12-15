@@ -25,10 +25,10 @@ function InterestIcon({ name }) {
   );
 }
 
-function FounderProfile({ profile, photo, position }) {
+function FounderProfile({ profile, photo, position, href, linkLabel }) {
   return (
     <article className="duo__person">
-      <ContributorPhoto photo={photo} sizes="(max-width: 760px) 100vw, 28rem" position={position} />
+      <ContributorPhoto photo={photo} sizes="(max-width: 760px) 100vw, 28rem" position={position} priority />
       <div className="duo__body">
         <h3>{profile.name}</h3>
         <p className="duo__title">
@@ -37,34 +37,48 @@ function FounderProfile({ profile, photo, position }) {
           ))}
         </p>
         <p className="duo__bio">{profile.bio}</p>
+        <Link href={href} className="text-link duo__profile-link">{linkLabel}</Link>
       </div>
     </article>
   );
 }
 
-export default function TrishaBritton({ photos }) {
+export default function MeetTheTeam({ photos }) {
   return (
     <Layout>
-      <SEO title={siteConfig.seo.trishaBritton.title} description={siteConfig.seo.trishaBritton.description} path={trisha.profilePath} />
+      <SEO title={siteConfig.seo.meetTheTeam.title} description={siteConfig.seo.meetTheTeam.description} path="/meet-the-team" />
 
       <div className="profile-page">
         {/* Hero */}
         <section className="profile-hero" aria-labelledby="profile-title">
-          <div className="story-wrap profile-hero__grid">
-            <div className="profile-hero__copy">
-              <span className="contributor-badge">{trisha.designation}</span>
-              <h1 id="profile-title">Meet {trisha.displayName}</h1>
-              <p className="profile-hero__subtitle">{trisha.title}</p>
-              <blockquote className="profile-hero__quote">
-                <p>&ldquo;{trisha.introQuote}&rdquo;</p>
-              </blockquote>
-              <p className="profile-hero__intro">{trisha.intro}</p>
-              <div className="button-row">
-                <a href="#trisha-articles" className="ut-btn ut-btn--primary">Read Trisha&rsquo;s articles</a>
-                <a href="#about-trisha" className="ut-btn ut-btn--secondary">About Trisha</a>
+          <div className="story-wrap team-hero__content">
+            <header className="founders-intro story-text">
+              <p className="story-chapter__number">The people behind Unboxed Together</p>
+              <h1 id="profile-title">Meet the Team</h1>
+              <p className="profile-hero__subtitle">Two perspectives. One shared focus.</p>
+              <p>We&rsquo;re Lee Jones and Trisha Britton, RN, the founder and co-founder of Unboxed Together. We help people notice how food, stress, routines and their surroundings shape the way they feel, so they can make more informed choices in everyday life.</p>
+            </header>
+            <section aria-labelledby="founders-title">
+              <h2 id="founders-title" className="sr-only">Our founders</h2>
+              <div className="duo">
+                <FounderProfile profile={founderProfiles.lee} photo={lee.photo} position="50% 40%" href={lee.profilePath} linkLabel={lee.profileLabel} />
+                <span className="duo__link" aria-hidden="true">+</span>
+                <FounderProfile profile={founderProfiles.trisha} photo={photos.portrait} position="50% 25%" href="#about-trisha" linkLabel="Read more about Trisha" />
               </div>
+            </section>
+          </div>
+        </section>
+
+        <section className="story-chapter" aria-labelledby="shared-title">
+          <div className="story-wrap story-split">
+            <header className="story-chapter__heading">
+              <p className="story-chapter__number">Our shared focus</p>
+              <h2 id="shared-title">It starts with food, but it doesn&rsquo;t end there.</h2>
+            </header>
+            <div className="story-text">
+              <p>Lee brings systems thinking, independent nutrition research and lived experience of ADHD and burnout. Trisha brings nursing, integrative health and a focus on how the nervous system responds to daily life.</p>
+              <p>At Unboxed Together, we connect food education with the bigger picture of wellbeing. That means getting to know what&rsquo;s in our food, noticing patterns in how we feel, and sharing what we learn with a community doing the same.</p>
             </div>
-            <ContributorPhoto photo={photos.portrait} sizes="(max-width: 760px) 100vw, 28rem" priority className="profile-hero__photo" />
           </div>
         </section>
 
@@ -76,12 +90,13 @@ export default function TrishaBritton({ photos }) {
             </div>
             <div className="story-split__text story-text">
               <header className="story-chapter__heading">
-                <p className="story-chapter__number">About Trisha</p>
-                <h2 id="about-title">A Different Perspective. A Shared Understanding.</h2>
+                <p className="story-chapter__number">More from our co-founder</p>
+                <h2 id="about-title">About Trisha Britton, RN</h2>
               </header>
               {trisha.about.map((paragraph, index) => (
                 <p key={paragraph} className={index === 0 ? 'story-strong' : undefined}>{paragraph}</p>
               ))}
+              <a href="#trisha-articles" className="text-link">Read Trisha&rsquo;s articles</a>
             </div>
           </div>
         </section>
@@ -102,26 +117,6 @@ export default function TrishaBritton({ photos }) {
                 </li>
               ))}
             </ul>
-          </div>
-        </section>
-
-        {/* Shared perspective — Founder and Co-Founder */}
-        <section className="story-chapter" aria-labelledby="shared-title">
-          <div className="story-wrap">
-            <div className="founders-intro story-text">
-              <header className="story-chapter__heading">
-                <p className="story-chapter__number">Our shared perspective</p>
-                <h2 id="shared-title">Two Perspectives. One Shared Understanding.</h2>
-              </header>
-              {founderProfiles.intro.map((paragraph, index) => (
-                <p key={paragraph} className={index === 0 ? 'story-opening' : index === founderProfiles.intro.length - 1 ? 'story-emphasis' : undefined}>{paragraph}</p>
-              ))}
-            </div>
-            <div className="duo">
-              <FounderProfile profile={founderProfiles.lee} photo={lee.photo} position="50% 40%" />
-              <span className="duo__link" aria-hidden="true">+</span>
-              <FounderProfile profile={founderProfiles.trisha} photo={photos.portrait} />
-            </div>
           </div>
         </section>
 

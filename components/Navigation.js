@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { signOutCompletely } from '../utils/sign-out';
 import { joinHref, loginHref } from '../utils/membership-prompt';
-import { coreNavigation,defaultNavigation,isCurrent,navigationOptions } from '../utils/site-navigation';
+import { coreNavigation,defaultNavigation,isCurrent,navigationOptions,updateLegacyNavigation } from '../utils/site-navigation';
 import { useAuth } from './auth/AuthProvider';
 import BrandLogo from './BrandLogo';
 
@@ -34,7 +34,7 @@ export default function Navigation() {
   const [links,setLinks]=useState(defaultNavigation);
   useEffect(() => {
     const controller=new AbortController();
-    fetch('/api/education/navigation',{signal:controller.signal}).then((response) => response.json()).then((data) => {if (Array.isArray(data.links)) setLinks(data.links);}).catch(() => {});
+    fetch('/api/education/navigation',{signal:controller.signal}).then((response) => response.json()).then((data) => {if (Array.isArray(data.links)) setLinks(updateLegacyNavigation(data.links));}).catch(() => {});
     return () => controller.abort();
   },[router.asPath]);
   const core=coreNavigation.map((href) => navigationOptions.find((link) => link.href===href));
