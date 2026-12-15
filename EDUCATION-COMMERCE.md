@@ -6,6 +6,8 @@ In the deployment preview, open **Education & Guides → 30-Day Barcode Challeng
 
 ## Stripe test mode
 
+For the Complete Guide specifically, after configuring the sandbox key and signing secret, open **Team area → Products & Education → Products** in the Deploy Preview. Select the Complete Guide and use **Publish guide for a test purchase**. It creates or reuses and verifies the guide’s £4.99 GBP sandbox price, then publishes the saved listing in the preview database only. This does not charge anyone, publish to production, or change the live Stripe catalogue. The manual process below is available for attaching a price that was set up separately.
+
 The connected Unboxed Together Ltd account exposed only its live catalogue during this review. A read-only search found no product matching “Barcode Challenge,” and no Stripe products or prices were created or modified. The sandbox catalogue was not available to inspect. The Complete Guide remains a draft; its £4.99 catalogue price is not a configured Stripe Price.
 
 1. Open the existing Unboxed Together Stripe account and switch to its sandbox/test environment. Search Products for **30-Day Barcode Challenge Complete Guide**. Reuse an existing matching one-off GBP Price if it is active and exactly **£4.99**; otherwise add a one-time GBP price to the existing product, or create the product only if it does not already exist. Do not use a recurring price. Amounts are entered as minor units in the team area (`499`, `gbp`). Separate sandbox and live Price IDs are required.

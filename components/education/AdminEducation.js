@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
-import { educationRequest,useEducation,dateLabel,priceLabel } from './Publications';
+import { completeGuide,educationRequest,useEducation,dateLabel,priceLabel } from './Publications';
 import { defaultNavigation } from '../../utils/site-navigation';
 
 const root='/api/admin/education';
@@ -15,6 +15,7 @@ function ProductEditor({data,save}) {
   const [product,setProduct]=useState(fresh);
   const [category,setCategory]=useState('');
   const [kind,setKind]=useState('publication');
+  const [publishing,setPublishing]=useState(false);
   const patch=(key,value) => setProduct((old) => ({...old,[key]:value}));
   const choose=(slug) => {
     setSelected(slug);
@@ -24,6 +25,13 @@ function ProductEditor({data,save}) {
   return <div className="edu-admin">
     <form className="edu-panel" onSubmit={(event) => {event.preventDefault();save('category',{slug:slugify(category),name:category}).then((ok) => {if(ok) setCategory('');});}}><h3>Resource categories</h3><p>{data.categories.map((item) => item.name).join(' · ')}</p><label>Category name<input required value={category} onChange={(event) => setCategory(event.target.value)} /></label><button className="edu-button">Save category</button></form>
     <section className="edu-panel"><h3>Products</h3><label>Choose a product<select value={selected} onChange={(event) => choose(event.target.value)}><option value="">Create product</option>{data.products.map((item) => <option key={item.slug} value={item.slug}>{item.title} — {item.status}</option>)}</select></label>
+    {data.sandbox && selected===completeGuide && data.products.some((item) => item.slug===selected && item.status==='draft') && <div>
+      <p>This uses the saved guide to create or reuse a £4.99 Stripe test price and publish the listing in this preview only. Save any edits first; customers won’t be charged.</p>
+      <button className="edu-button" type="button" disabled={publishing} onClick={async () => {
+        setPublishing(true);
+        try { if (await save('publish-guide-sandbox',{})) choose(''); } finally { setPublishing(false); }
+      }}>{publishing?'Publishing test listing…':'Publish guide for a test purchase'}</button>
+    </div>}
     <form onSubmit={(event) => {event.preventDefault();save('product',product).then((ok) => {if(ok) setSelected(product.slug);});}}>
       <div className="edu-admin-grid">{textFields.map(([key,label],index) => <label key={key}>{label}{index>=5?<textarea rows="3" value={product[key] || ''} onChange={(event) => patch(key,event.target.value)} />:<input required={['slug','title','author','summary'].includes(key)} readOnly={key==='slug' && Boolean(selected)} value={product[key] || ''} onChange={(event) => patch(key,event.target.value)} />}</label>)}
       <label>Category<select value={product.category} onChange={(event) => patch('category',event.target.value)}>{data.categories.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></label>

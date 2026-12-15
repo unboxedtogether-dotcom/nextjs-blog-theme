@@ -11,6 +11,22 @@ export async function verifyPrice(stripe, product, item, amount, currency, live)
   return price;
 }
 
+export async function prepareGuideSandboxPrice(stripe, title) {
+  const productId = 'prod_unboxed_barcode_complete_guide';
+  let product;
+  try {
+    product = await stripe.products.retrieve(productId);
+  } catch (error) {
+    if (error.code !== 'resource_missing') throw error;
+    product = await stripe.products.create({ id: productId, name: title, default_price_data: { unit_amount: 499, currency: 'gbp' } },
+      { idempotencyKey: 'unboxed-barcode-complete-guide-gbp-499-v1' });
+  }
+  const priceId = typeof product.default_price === 'string' ? product.default_price : product.default_price?.id;
+  if (product.livemode !== false || !priceId) throw new Error('The sandbox guide product has no usable default price.');
+  await verifyPrice(stripe, productId, priceId, 499, 'gbp', false);
+  return { stripe_product: productId, stripe_price: priceId };
+}
+
 export async function checkout(user, slug, origin, assetReady, consent, context) {
   if (!canCheckout(context)) return { error:'Checkout is not enabled.',status:503 };
   const live = liveCheckoutEnabled(context);

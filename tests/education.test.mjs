@@ -50,6 +50,49 @@ test('the catalogue does not grant ownership and does not leak a draft or its as
   assert.equal((await call(adminEducation,admin,'/api/admin/education/settings')).status,200);
 });
 
+test('publishing the guide with a sandbox price is restricted to authorised preview admins',async () => {
+  const path='/api/admin/education/publish-guide-sandbox';
+  const preview={deploy:{context:'deploy-preview'}};
+  assert.equal((await call(adminEducation,null,path,{},origin,preview)).status,401);
+  assert.equal((await call(adminEducation,second,path,{},origin,preview)).status,403);
+  assert.equal((await call(adminEducation,admin,path,{},'https://other.test',preview)).status,403);
+  assert.equal((await call(adminEducation,admin,path,{},origin,{deploy:{context:'production'}})).status,409);
+  const previous=process.env.STRIPE_SECRET_KEY;
+  delete process.env.STRIPE_SECRET_KEY;
+  try { assert.equal((await call(adminEducation,admin,path,{},origin,preview)).status,409); }
+  finally { if (previous!==undefined) process.env.STRIPE_SECRET_KEY=previous; }
+});
+
+test('sandbox guide setup creates a one-off £4.99 price once and rejects a mismatched price',async () => {
+  const {prepareGuideSandboxPrice}=await import('../netlify/functions/_shared/education-payment.mjs');
+  let product;
+  let creations=0;
+  let amount=499;
+  const stripe={
+    products:{
+      retrieve:async () => {
+        if (!product) throw Object.assign(new Error('Not found'),{code:'resource_missing'});
+        return product;
+      },
+      create:async (input,options) => {
+        creations+=1;
+        assert.deepEqual(input.default_price_data,{unit_amount:499,currency:'gbp'});
+        assert.ok(options.idempotencyKey);
+        product={id:input.id,default_price:'price_test_guide',active:true,livemode:false};
+        return product;
+      },
+    },
+    prices:{retrieve:async () => ({unit_amount:amount,currency:'gbp',type:'one_time',billing_scheme:'per_unit',active:true,product,livemode:false})},
+  };
+  const firstPrice=await prepareGuideSandboxPrice(stripe,'Complete Guide');
+  assert.equal(firstPrice.stripe_price,'price_test_guide');
+  assert.deepEqual(await prepareGuideSandboxPrice(stripe,'Complete Guide'),firstPrice);
+  assert.equal(creations,1);
+  amount=599;
+  await assert.rejects(prepareGuideSandboxPrice(stripe,'Complete Guide'),/does not match/);
+  assert.equal(creations,1);
+});
+
 test('deploy preview shows the draft customer listing without granting access or enabling checkout',async () => {
   const context={deploy:{context:'deploy-preview'}};
   const catalogue='/api/education/catalogue';
