@@ -33,9 +33,9 @@ const explore = [
     href: '/additives', cta: 'Explore the database',
   },
   {
-    icon: 'barcode', status: 'Coming soon', live: false,
+    icon: 'barcode', status: 'Available now', live: true,
     title: 'The 30-Day Barcode Challenge',
-    text: 'Learn to recognise what’s in everyday food and become more aware of the choices you make.',
+    text: 'Join for free, get the Barcode Challenge — Free Information Guide and learn to recognise what’s in everyday food.',
     href: '/barcode-challenge', cta: 'Discover the challenge',
   },
   {

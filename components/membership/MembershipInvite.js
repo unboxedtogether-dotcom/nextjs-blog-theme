@@ -16,12 +16,12 @@ const inviteBenefits = [
   'A private record of your progress, so you can recognise patterns over time.',
   'Opportunities to help shape the future of Unboxed Together.',
 ];
-const inviteComing = 'Coming soon: the 30-Day Barcode Challenge, a food journal and community spaces.';
+const inviteComing = 'Also explore the free 30-Day Barcode Challenge. A food journal and community spaces are planned.';
 
 // Banner wording by section. Chosen from the page address only, never from member data.
 const bannerMessages = [
   { match: ['/additives', '/ingredients'], title: 'Go beyond the ingredient label.', text: 'Join for free and use your own member dashboard to notice how food habits, sleep, mood and energy change for you over time.' },
-  { match: ['/barcode-challenge'], title: 'Turn 30 days into a better understanding of your food.', text: 'Join for free and the 30-Day Barcode Challenge will appear in your member dashboard when it launches.' },
+  { match: ['/barcode-challenge'], title: 'Turn 30 days into a better understanding of your food.', text: 'Join the free 30-Day Barcode Challenge and get the Barcode Challenge — Free Information Guide.' },
   { match: ['/book'], title: 'Continue the journey beyond the book.', text: 'Become a free member and put food awareness into practice with your own weekly check-ins.' },
   { match: ['/community'], title: 'Find people who understand your journey.', text: 'Become part of a community built around shared experiences, education and wellbeing.' },
   { match: ['/brainz'], title: 'Keep learning with Unboxed Together.', text: 'Join for free and discover our growing educational resources and insights.' },
@@ -142,7 +142,7 @@ const session = { known: false, returning: false, banner: false, deadline: 0 };
 // Guest-only invitation system shared by every public page (rendered from Layout).
 // Waits for the Netlify Identity session to resolve, so signed-in members never
 // see guest prompts, not even briefly while the page loads.
-export default function MembershipInvite() {
+export default function MembershipInvite({ suppressBanner=false }) {
   const router = useRouter();
   const { user, loading } = useAuth();
   const guest = !loading && !user;
@@ -152,7 +152,7 @@ export default function MembershipInvite() {
   const [returning, setReturning] = useState(() => session.returning);
   const lastTyped = useRef(0);
   const pathname = router.pathname;
-  const quiet = isQuietPath(pathname);
+  const quiet = isQuietPath(pathname) || pathname==='/education/[slug]';
 
   const updateBanner = (value) => { session.banner = value; setShowBanner(value); };
 
@@ -180,7 +180,7 @@ export default function MembershipInvite() {
   // The pop-up: once, after the visitor has had time to look around. People
   // who have logged in on this device before get the login-led banner instead.
   useEffect(() => {
-    if (!ready || quiet || returning || showDialog || !inviteIsDue()) return undefined;
+    if (!ready || quiet || suppressBanner || returning || showDialog || !inviteIsDue()) return undefined;
     if (!session.deadline) session.deadline = Date.now() + INVITE_DELAY_MS;
     let timer = window.setTimeout(function attempt() {
       if (!inviteIsDue()) return;
@@ -189,7 +189,7 @@ export default function MembershipInvite() {
       setShowDialog(true);
     }, Math.max(0, session.deadline - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [ready, quiet, returning, showDialog]);
+  }, [ready, quiet, suppressBanner, returning, showDialog]);
 
   const skip = useCallback((never) => {
     dismissInvite({ never });
@@ -201,10 +201,10 @@ export default function MembershipInvite() {
   if (!ready || !guest) return null;
   return (
     <>
-      {showBanner && !quiet && (
+      {showBanner && !quiet && !suppressBanner && (
         <MemberBanner pathname={pathname} here={router.asPath} returning={returning} onClose={() => { closeBanner(); updateBanner(false); }} />
       )}
-      {showDialog && !quiet && <InviteDialog onJoin={join} onSkip={skip} here={router.asPath} />}
+      {showDialog && !quiet && !suppressBanner && <InviteDialog onJoin={join} onSkip={skip} here={router.asPath} />}
     </>
   );
 }

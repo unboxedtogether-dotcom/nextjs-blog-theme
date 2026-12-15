@@ -31,3 +31,7 @@ export function safeReturnPath(value, fallback = '/members') {
     return fallback;
   }
 }
+
+export function educationReturnPath(value) {
+  return typeof value === 'string' && /^\/education\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length<120 ? value : '';
+}

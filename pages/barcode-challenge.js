@@ -181,7 +181,7 @@ export default function BarcodeChallenge({ trishaPhoto }) {
               <div className="bc-hero__guide" aria-label="Preview of the two-page Barcode Challenge guide">
                 <figure className="bc-guide-page is-back"><Image src="/images/barcode-challenge/guide-back-preview.jpg" alt="Preview of page 2 of the guide: how to do the challenge, build your plate, three easy meals and a simple first shop" width={420} height={594} sizes="(max-width: 800px) 45vw, 16rem" /></figure>
                 <figure className="bc-guide-page is-front"><Image src="/images/barcode-challenge/guide-front-preview.jpg" alt="Preview of page 1 of the guide: The 30-Day Barcode Challenge — what does your food give you, and your food needs feeding too" width={420} height={594} sizes="(max-width: 800px) 45vw, 16rem" priority /></figure>
-                <p className="bc-guide-note">Two-page printable A4 guide · free for members</p>
+                <p className="bc-guide-note">Barcode Challenge — Free Information Guide · two printable pages</p>
               </div>
             </div>
           </section>
@@ -212,6 +212,7 @@ export default function BarcodeChallenge({ trishaPhoto }) {
                 <ol className="bc-steps">{challengeSteps.map((step, index) => <li key={step.title}><span className="bc-steps__num">{index + 1}</span><h4>{step.title}</h4><p>{step.body}</p></li>)}</ol>
                 <p className="bc-message">Try it with us. Tell us how you feel after 30 days. Will you want to go back?</p>
                 <div id="join" className="bc-join" tabIndex={-1}><JoinPanel /></div>
+                <p className="bc-small">The challenge and its Free Information Guide are free. The separate Complete Guide is optional. <Link href="/education">Explore Education &amp; Guides</Link>.</p>
               </section>
 
               {/* 2. What your body needs */}
