@@ -6,6 +6,7 @@ import { getUser } from '@netlify/identity';
 import { ensureProfile, withMemberAccess } from './_shared/member-access.mjs';
 import { loadChallenge, loadParticipant, logEvent } from './_shared/challenge-store.mjs';
 import { CHALLENGE_ID } from '../../utils/barcode-challenge/schedule.mjs';
+import { addFreeChallengeGuide, FREE_GUIDE } from './_shared/education.mjs';
 
 // The full printable guide and the completion certificate. Both are built on
 // the server for a signed-in participant only; the guide images live outside
@@ -29,10 +30,10 @@ async function readPrivateAsset(name) {
 }
 
 let guideCache = null;
-async function buildGuide(version) {
+export async function buildGuide(version) {
   if (guideCache?.version === version) return guideCache.bytes;
   const doc = await PDFDocument.create();
-  doc.setTitle('The 30-Day Barcode Challenge — Unboxed Together');
+  doc.setTitle('Barcode Challenge — Free Information Guide');
   doc.setAuthor('Unboxed Together');
   doc.setSubject('Understand your food. Understand yourself.');
   doc.setKeywords(['Unboxed Together', 'Barcode Challenge', version]);
@@ -131,6 +132,7 @@ export default async function barcodeGuide(request) {
   const bytes = result.certificate
     ? await buildCertificate(clean(result.certificate.name), result.certificate.completedAt)
     : await buildGuide(result.version);
+  if (!result.certificate) await addFreeChallengeGuide(user.id).catch(() => console.error(`Could not add ${FREE_GUIDE} to library`));
   const filename = result.certificate ? 'barcode-challenge-certificate.pdf' : 'unboxed-together-30-day-barcode-challenge.pdf';
   return new Response(bytes, {
     headers: {

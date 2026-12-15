@@ -5,7 +5,8 @@ import { acceptInvite, handleAuthCallback } from '@netlify/identity';
 import AuthShell from '../../components/auth/AuthShell';
 import FormMessage from '../../components/auth/FormMessage';
 import SEO from '../../components/SEO';
-import { friendlyAuthError } from '../../utils/auth-errors';
+import { educationReturnPath,friendlyAuthError } from '../../utils/auth-errors';
+import { readReturnPath } from '../../utils/membership-prompt';
 import { CHALLENGE_JOIN_PATH, hasChallengeIntent } from '../../utils/barcode-challenge/intent';
 
 // Every Identity email link lands here. Signed-in members then go to
@@ -19,6 +20,8 @@ export default function ConfirmAuth() {
       if (!result) return router.replace('/login');
       if (result.type === 'recovery') return router.replace('/reset-password');
       if (result.type === 'invite') return setInviteToken(result.token);
+      const product=result.type==='confirmation' && (educationReturnPath(result.user?.userMetadata?.education_return) || educationReturnPath(readReturnPath()));
+      if (product) return router.replace(product);
       // Someone who asked to join the Barcode Challenge goes straight back to it.
       if (hasChallengeIntent() || (result.type === 'confirmation' && result.user?.userMetadata?.join_intent === 'barcode-challenge')) return router.replace(CHALLENGE_JOIN_PATH);
       return router.replace('/members');

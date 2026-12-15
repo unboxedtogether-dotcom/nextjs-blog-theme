@@ -6,7 +6,8 @@ import AuthShell from '../components/auth/AuthShell';
 import FormMessage from '../components/auth/FormMessage';
 import SEO from '../components/SEO';
 import { useAuth } from '../components/auth/AuthProvider';
-import { friendlyAuthError, isAlreadyRegisteredError, isUnconfirmedError, safeReturnPath } from '../utils/auth-errors';
+import { educationReturnPath, friendlyAuthError, isAlreadyRegisteredError, isUnconfirmedError, safeReturnPath } from '../utils/auth-errors';
+import { joinHref,rememberReturnPath } from '../utils/membership-prompt';
 
 export default function Login() {
   const router = useRouter();
@@ -14,6 +15,7 @@ export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [status, setStatus] = useState({ loading: false, error: '', success: '', unconfirmed: false });
   const destination = safeReturnPath(router.query.next);
+  const productDestination=educationReturnPath(destination);
 
   useEffect(() => { if (!loading && user) router.replace(destination); }, [loading, user, destination, router]);
 
@@ -22,7 +24,7 @@ export default function Login() {
     setStatus({ loading: true, error: '', success: '', unconfirmed: false });
     try {
       await login(form.email.trim(), form.password);
-      window.location.href = destination;
+      window.location.assign(destination);
     } catch (error) {
       setStatus({ loading: false, error: friendlyAuthError(error), success: '', unconfirmed: isUnconfirmedError(error) });
     }
@@ -34,9 +36,10 @@ export default function Login() {
   const resendConfirmation = async () => {
     setStatus({ loading: true, error: '', success: '', unconfirmed: true });
     try {
-      const again = await signup(form.email.trim(), form.password);
+      if (productDestination) rememberReturnPath(productDestination);
+      const again = await signup(form.email.trim(), form.password, productDestination ? {education_return:productDestination} : undefined);
       if (again.emailVerified) {
-        window.location.href = destination;
+        window.location.assign(destination);
         return;
       }
       setStatus({ loading: false, error: '', success: 'If your account still needs confirming, a new link is on its way to your inbox. Only one email can be sent every 15 minutes, so please also check for the earlier one (including your spam or junk folder).', unconfirmed: true });
@@ -49,7 +52,7 @@ export default function Login() {
   return (
     <>
       <SEO title="Log in | Unboxed Together" description="Log in to your Unboxed Together member account." path="/login" />
-      <AuthShell eyebrow="Member access" title="Welcome back" intro="Pick up where you left off with the additive library and your own starting point." footer={<p>New here? <Link href="/signup">Join free</Link></p>}>
+      <AuthShell eyebrow="Member access" title="Welcome back" intro="Pick up where you left off with the additive library and your own starting point." footer={<p>New here? <Link href={productDestination?joinHref(productDestination):'/signup'}>Join free</Link></p>}>
         <form className="auth-form" onSubmit={submit}>
           <FormMessage error={status.error} success={status.success || (router.query.expired && !status.error ? 'Your session has ended. Please log in again to continue.' : '')} />
           {status.unconfirmed && <button className="member-button secondary" type="button" onClick={resendConfirmation} disabled={status.loading || !form.email || !form.password}>Send me a new confirmation link</button>}

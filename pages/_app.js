@@ -1,4 +1,5 @@
 import '../styles/globals.css';
+import '../styles/education.css';
 import { AuthProvider } from '../components/auth/AuthProvider';
 
 function MyApp({ Component, pageProps }) {

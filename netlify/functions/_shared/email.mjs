@@ -76,7 +76,17 @@ export const templateVersions = {
   food_network_admin_notice: 'v1', supplier_application_received: 'v1', challenge_reminder: 'v1',
 };
 
+function educationMessage({ title, amount, refunded, currency, reference, terms, test, immediate, cancellation }, refund = false) {
+  const money = new Intl.NumberFormat('en-GB',{style:'currency',currency}).format((refund ? refunded : amount)/100);
+  const subject = `${test ? 'Test: ' : ''}${refund ? 'Your Unboxed Together refund' : 'Your Unboxed Together guide is ready'}`;
+  const href = `${siteUrl()}/members/library`;
+  const lines = [refund ? `A refund of ${money} has been confirmed for ${title}.` : `Thank you for purchasing ${title} for ${money}. Your guide is now in your library.`, `Order reference: ${reference}`, terms, !refund && immediate && cancellation ? 'You expressly requested immediate digital delivery and acknowledged loss of the right to cancel once supply begins. Your statutory rights for faulty or misdescribed content are unaffected.' : null, 'Questions? Contact support@unboxedtogether.com.'].filter(Boolean);
+  return { subject,html:brandedEmail({preheader:subject,heading:subject,paragraphs:lines.map(escapeHtml),button:{label:'Open My Library',href}}),text:`${lines.join('\n\n')}\n\nOpen My Library: ${href}` };
+}
+
 const templates = {
+  education_purchase: (payload) => educationMessage(payload),
+  education_refund: (payload) => educationMessage(payload,true),
   // Sent only to people who ticked a contact permission. Contains no questionnaire answers.
   interest_confirmation: ({ firstName, manageUrl, marketingPending }) => ({
     subject: 'Thank you for helping shape Unboxed Together',
@@ -269,9 +279,9 @@ export async function recordEmailEvent(outboxId, eventType, { actor = null, deta
   return rows.length > 0;
 }
 
-export async function emailAddressSuppressed(email) {
+export async function emailAddressSuppressed(email, { transactional = false } = {}) {
   if (!email) return false;
-  const rows = await db.sql`SELECT 1 FROM prospect_email_suppressions WHERE email_hash = ${emailHash(email)}`;
+  const rows = await db.sql`SELECT 1 FROM prospect_email_suppressions WHERE email_hash = ${emailHash(email)} AND (NOT ${transactional} OR reason <> 'unsubscribed')`;
   return rows.length > 0;
 }
 
@@ -362,7 +372,7 @@ export async function deliverQueuedEmails({ ids = null, limit = 20 } = {}) {
   let failed = 0;
   const results = [];
   for (const row of rows) {
-    if (await emailAddressSuppressed(row.to_email)) {
+    if (await emailAddressSuppressed(row.to_email,{transactional:['education_purchase','education_refund'].includes(row.kind)})) {
       await db.sql`UPDATE email_outbox SET status = 'cancelled', payload = '{}'::jsonb, last_error = 'Address is suppressed (bounced, complained or unsubscribed)' WHERE id = ${row.id}`;
       await recordEmailEvent(row.id, 'cancelled', { actor: 'system', detail: 'Suppressed address' });
       results.push({ id: row.id, status: 'cancelled' });

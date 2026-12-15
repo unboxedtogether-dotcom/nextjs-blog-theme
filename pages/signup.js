@@ -6,7 +6,7 @@ import AuthShell from '../components/auth/AuthShell';
 import FormMessage from '../components/auth/FormMessage';
 import SEO from '../components/SEO';
 import { useAuth } from '../components/auth/AuthProvider';
-import { friendlyAuthError, isAlreadyRegisteredError, safeReturnPath } from '../utils/auth-errors';
+import { educationReturnPath, friendlyAuthError, isAlreadyRegisteredError, safeReturnPath } from '../utils/auth-errors';
 import { rememberAccount } from '../utils/member-cookie';
 import { loginHref, rememberReturnPath } from '../utils/membership-prompt';
 import { CHALLENGE_JOIN_PATH, hasChallengeIntent } from '../utils/barcode-challenge/intent';
@@ -19,10 +19,11 @@ export default function Signup() {
   // Set once the account is created and is waiting for its email to be confirmed.
   const [sentTo, setSentTo] = useState('');
 
-  useEffect(() => { if (!loading && user) router.replace(hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/members'); }, [loading, user, router]);
   // The public page the visitor was exploring (?next=), kept so the welcome
   // questionnaire can offer a way back once it is finished. Same-site paths only.
   const returnTo = safeReturnPath(router.query.next, '');
+  const educationReturn=educationReturnPath(returnTo);
+  useEffect(() => { if (router.isReady && !loading && user) router.replace(educationReturn || (hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/members')); }, [educationReturn, loading, user, router]);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -38,11 +39,12 @@ export default function Signup() {
         ...(ref ? { referral_token: ref } : {}),
         // Lets the confirmation link return to the challenge even when it is opened on another device.
         ...(hasChallengeIntent() ? { join_intent: 'barcode-challenge' } : {}),
+        ...(educationReturn ? { education_return:educationReturn } : {}),
       });
       rememberAccount();
       if (returnTo) rememberReturnPath(returnTo);
       if (created.emailVerified) {
-        window.location.href = hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/onboarding';
+        window.location.assign(educationReturn || (hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/onboarding'));
         return;
       }
       setStatus({ loading: false, error: '', success: '' });
@@ -54,7 +56,7 @@ export default function Signup() {
   };
 
   if (sentTo) {
-    return <CheckInbox email={sentTo} password={form.password} name={form.name.trim()} marketing={form.marketing} referral={typeof router.query.ref === 'string' && /^[A-Za-z0-9_-]{32,128}$/.test(router.query.ref) ? router.query.ref : ''} onChangeEmail={() => { setSentTo(''); setForm({ ...form, password: '' }); }} />;
+    return <CheckInbox email={sentTo} password={form.password} name={form.name.trim()} marketing={form.marketing} returnTo={educationReturn} referral={typeof router.query.ref === 'string' && /^[A-Za-z0-9_-]{32,128}$/.test(router.query.ref) ? router.query.ref : ''} onChangeEmail={() => { setSentTo(''); setForm({ ...form, password: '' }); }} />;
   }
 
   return (
@@ -92,14 +94,14 @@ export default function Signup() {
 // fresh confirmation link; Identity quietly skips it if one went out in the
 // last 15 minutes (or three already went out today), so the wording here
 // never promises that a new email was sent.
-function CheckInbox({ email, password, name, marketing, referral, onChangeEmail }) {
+function CheckInbox({ email, password, name, marketing, referral, returnTo, onChangeEmail }) {
   const [resend, setResend] = useState({ loading: false, error: '', success: '' });
   const resendEmail = async () => {
     setResend({ loading: true, error: '', success: '' });
     try {
-      const again = await signup(email, password, { full_name: name, marketing_consent: marketing, ...(referral ? { referral_token: referral } : {}) });
+      const again = await signup(email, password, { full_name: name, marketing_consent: marketing, ...(referral ? { referral_token: referral } : {}), ...(returnTo ? {education_return:returnTo} : {}), ...(hasChallengeIntent() ? {join_intent:'barcode-challenge'} : {}) });
       if (again.emailVerified) {
-        window.location.href = hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/onboarding';
+        window.location.assign(returnTo || (hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/onboarding'));
         return;
       }
       setResend({ loading: false, error: '', success: 'If your account still needs confirming, a new link is on its way. Only one email can be sent every 15 minutes, so please also check for the earlier one.' });

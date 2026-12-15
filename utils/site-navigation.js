@@ -12,7 +12,7 @@ export const navRows = [
     { href: '/join-us', label: 'Help Shape Us', short: 'Help Shape', match: ['/join-us'] },
   ],
   [
-    { href: '/story', label: 'My Story' },
+    { href: '/story', label: 'Our Story' },
     { href: '/trisha-britton', label: 'Meet Trisha' },
     { href: '/brainz', label: 'Brainz Magazine', mid: 'Brainz', short: 'Brainz' },
     { href: '/#our-app', label: 'Our App' },
@@ -20,6 +20,10 @@ export const navRows = [
     { href: '#footer', label: 'Contact', anchor: true },
   ],
 ];
+
+export const navigationOptions = [...navRows.flat(), {href:'/education',label:'Education & Guides',match:['/education']}, {href:'/local-food-network',label:'Local Food Network',match:['/local-food-network']}];
+export const coreNavigation = ['/', '/additives', '/education'];
+export const defaultNavigation = navigationOptions.filter((link) => !coreNavigation.includes(link.href)).map((link) => ({ ...link, group:link.href==='/barcode-challenge'?'main':'explore', featured:link.href==='/barcode-challenge' }));
 
 export function isCurrent(link, pathname) {
   if (link.anchor || link.href.includes('#')) return false;

@@ -40,9 +40,9 @@ export default function GuideActions({ compact = false }) {
 
   return (
     <div className={`bc-guide-actions ${compact ? 'is-compact' : ''}`}>
-      <a className="ut-btn ut-btn--primary" href={GUIDE_URL} download><Icon name="download" size={20} /> Download guide</a>
-      <a className="ut-btn ut-btn--secondary" href={`${GUIDE_URL}?disposition=inline`} target="_blank" rel="noopener"><Icon name="eye" size={20} /> View guide<span className="sr-only"> (opens in a new tab)</span></a>
-      <button className="ut-btn ut-btn--secondary" type="button" onClick={print}><Icon name="print" size={20} /> Print guide</button>
+      <a className="ut-btn ut-btn--primary" href={GUIDE_URL} download><Icon name="download" size={20} /> Download Free Information Guide</a>
+      <a className="ut-btn ut-btn--secondary" href={`${GUIDE_URL}?disposition=inline`} target="_blank" rel="noopener"><Icon name="eye" size={20} /> View Free Information Guide<span className="sr-only"> (opens in a new tab)</span></a>
+      <button className="ut-btn ut-btn--secondary" type="button" onClick={print}><Icon name="print" size={20} /> Print Free Information Guide</button>
       <button className="ut-btn ut-btn--secondary" type="button" onClick={share}><Icon name="share" size={20} /> Share the challenge</button>
       <iframe ref={frame} title="Printable guide" className="bc-print-frame" aria-hidden="true" tabIndex={-1} />
       <p className="bc-guide-actions__status" role="status" aria-live="polite">{message}</p>
