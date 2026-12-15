@@ -365,7 +365,7 @@ export default function BarcodeChallenge({ trishaPhoto }) {
                 <SectionHeading id="community" kicker="9 · Community and Support" title="You are not doing this alone" intro={founderProfiles.intro[3]} />
                 <div className="bc-founders">
                   <Founder name={founderProfiles.lee.name} title={founderProfiles.lee.title} bio={founderProfiles.lee.bio} photo={lee.photo} href={lee.profilePath} linkLabel={lee.profileLabel} />
-                  <Founder name={founderProfiles.trisha.name} title={founderProfiles.trisha.title} bio={founderProfiles.trisha.bio} photo={trishaPhoto} href={trisha.profilePath} linkLabel="Meet Trisha" />
+                  <Founder name={founderProfiles.trisha.name} title={founderProfiles.trisha.title} bio={founderProfiles.trisha.bio} photo={trishaPhoto} href={trisha.profilePath} linkLabel="About Trisha" />
                 </div>
                 <ul className="bc-support-links">
                   <li><Link href="/members#contact"><Icon name="people" />Ask Lee and Trisha</Link></li>

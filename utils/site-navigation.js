@@ -13,7 +13,7 @@ export const navRows = [
   ],
   [
     { href: '/story', label: 'Our Story' },
-    { href: '/trisha-britton', label: 'Meet Trisha' },
+    { href: '/meet-the-team', label: 'Meet the Team' },
     { href: '/brainz', label: 'Brainz Magazine', mid: 'Brainz', short: 'Brainz' },
     { href: '/#our-app', label: 'Our App' },
     { href: '/socials', label: 'Socials' },
@@ -24,6 +24,15 @@ export const navRows = [
 export const navigationOptions = [...navRows.flat(), {href:'/education',label:'Education & Guides',match:['/education']}, {href:'/local-food-network',label:'Local Food Network',match:['/local-food-network']}];
 export const coreNavigation = ['/', '/additives', '/education'];
 export const defaultNavigation = navigationOptions.filter((link) => !coreNavigation.includes(link.href)).map((link) => ({ ...link, group:link.href==='/barcode-challenge'?'main':'explore', featured:link.href==='/barcode-challenge' }));
+
+export function updateLegacyNavigation(links) {
+  if (links.some((link) => link.href === '/meet-the-team')) {
+    return links.filter((link) => link.href !== '/trisha-britton');
+  }
+  return links.map((link) => link.href === '/trisha-britton'
+    ? { ...link, href: '/meet-the-team', label: 'Meet the Team' }
+    : link);
+}
 
 export function isCurrent(link, pathname) {
   if (link.anchor || link.href.includes('#')) return false;

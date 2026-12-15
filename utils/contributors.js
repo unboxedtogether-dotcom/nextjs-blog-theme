@@ -23,7 +23,7 @@ export const trisha = {
   displayName: 'Trisha Britton, RN',
   title: 'Neuroregulation & Integrative Health Practitioner',
   designation: 'Brainz Magazine Executive Contributor',
-  profilePath: '/trisha-britton',
+  profilePath: '/meet-the-team#about-trisha',
   // Verified: linked from each of Trisha's Brainz Magazine articles.
   brainzProfileUrl: 'https://www.brainzmagazine.com/executive-contributor/trisha-britton',
 

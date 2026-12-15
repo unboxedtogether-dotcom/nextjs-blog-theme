@@ -9,7 +9,7 @@ const quickLinks = [
   ['/additives', 'Food Database'],
   ['/book', 'The Book'],
   ['/story', 'My Story'],
-  ['/trisha-britton', 'Meet Trisha Britton, RN'],
+  ['/meet-the-team', 'Meet the Team'],
   ['/community', 'Community'],
   ['/barcode-challenge', '30-Day Barcode Challenge'],
   ['/local-food-network', 'Local Food Network'],

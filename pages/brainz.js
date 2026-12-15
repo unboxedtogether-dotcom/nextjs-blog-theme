@@ -68,7 +68,7 @@ export default function Brainz({ trishaPhoto }) {
               {trisha.articles.map((article) => <ArticleCard key={article.title} article={article} />)}
             </div>
             <div className="profile-centre">
-              <Link href={trisha.profilePath} className="ut-btn ut-btn--secondary">Meet Trisha</Link>
+              <Link href={trisha.profilePath} className="ut-btn ut-btn--secondary">About Trisha</Link>
             </div>
           </div>
         </section>

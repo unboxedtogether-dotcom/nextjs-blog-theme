@@ -25,7 +25,7 @@ const bannerMessages = [
   { match: ['/book'], title: 'Continue the journey beyond the book.', text: 'Become a free member and put food awareness into practice with your own weekly check-ins.' },
   { match: ['/community'], title: 'Find people who understand your journey.', text: 'Become part of a community built around shared experiences, education and wellbeing.' },
   { match: ['/brainz'], title: 'Keep learning with Unboxed Together.', text: 'Join for free and discover our growing educational resources and insights.' },
-  { match: ['/story', '/trisha-britton'], title: 'Our story is only the beginning.', text: 'Become part of the next chapter of Unboxed Together. Membership is free.' },
+  { match: ['/story', '/meet-the-team'], title: 'Our story is only the beginning.', text: 'Become part of the next chapter of Unboxed Together. Membership is free.' },
 ];
 const defaultBanner = { title: 'Understanding yourself starts here.', text: 'Join Unboxed Together for free and discover a different approach to food and wellbeing.' };
 const bannerFor = (pathname) => bannerMessages.find((item) => item.match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) || defaultBanner;

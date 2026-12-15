@@ -8,6 +8,11 @@
   status = 301
   force = true
 
+[[redirects]]
+  from = "/trisha-britton"
+  to = "/meet-the-team"
+  status = 301
+
 # Older and alternative book URLs go to the redesigned book page.
 [[redirects]]
   from = "/buy-the-book"
