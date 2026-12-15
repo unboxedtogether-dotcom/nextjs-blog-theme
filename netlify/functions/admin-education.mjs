@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { getUser } from '@netlify/identity';
 import { PDFDocument } from 'pdf-lib';
 import { authoriseAdmin } from './_shared/member-access.mjs';
-import { approvedBytes,audit,canCheckout,deployContext,FREE_GUIDE,grant,isSameOrigin,json,privateHeaders,publications,query,safeSlug,transaction,uuid } from './_shared/education.mjs';
-import { stripeClient,verifyPrice } from './_shared/education-payment.mjs';
+import { approvedBytes,audit,canCheckout,deployContext,FREE_GUIDE,PAID_GUIDE,grant,isSameOrigin,json,privateHeaders,publications,query,safeSlug,transaction,uuid } from './_shared/education.mjs';
+import { prepareGuideSandboxPrice,stripeClient,verifyPrice } from './_shared/education-payment.mjs';
 import { navigationOptions } from '../../utils/site-navigation.js';
 
 const text = (value,limit=300) => typeof value === 'string' ? value.trim().slice(0,limit) : '';
@@ -139,12 +139,26 @@ export default async function adminEducation(request,context) {
         query(`SELECT p.*,price.amount,price.currency,price.stripe_product,price.stripe_price FROM education_products p LEFT JOIN education_prices price ON price.product=p.slug AND price.active AND price.livemode=$1 ORDER BY p.position,p.title`,[live]),
         query('SELECT * FROM education_categories ORDER BY name'),query('SELECT id,product,edition,page_count,uploaded_at,published_at,uploaded_by,changes FROM education_versions ORDER BY uploaded_at DESC'),query('SELECT id,name FROM membership_tiers ORDER BY name'),query('SELECT * FROM education_membership_benefits'),query('SELECT links FROM education_navigation WHERE id=true'),query('SELECT * FROM education_campaigns ORDER BY priority DESC'),
       ]);
-      return json({products,categories,versions,tiers,benefits,links:navigation[0]?.links,campaigns,checkout:canCheckout(deployment)});
+      return json({products,categories,versions,tiers,benefits,links:navigation[0]?.links,campaigns,checkout:canCheckout(deployment),sandbox:deployment==='deploy-preview' && canCheckout(deployment)});
     }
     if (request.method!=='POST') return json({error:'Method not allowed.'},405);
     if (!isSameOrigin(request)) return json({error:'Invalid origin.'},403);
     if (action==='upload') return await upload(request,user.id);
     const body=await request.json();
+    if (action==='publish-guide-sandbox') {
+      if (deployment!=='deploy-preview' || !canCheckout(deployment)) return json({error:'Publishing for a test purchase requires Stripe sandbox configuration in Deploy Preview.'},409);
+      const [guide]=await query(`SELECT p.*,price.amount,price.currency,price.stripe_product,price.stripe_price
+        FROM education_products p JOIN education_prices price ON price.product=p.slug AND price.active AND NOT price.livemode
+        WHERE p.slug=$1 AND p.price_type='paid' AND p.status IN ('draft','published')`,[PAID_GUIDE]);
+      if (!guide || guide.amount!==499 || guide.currency!=='gbp' || !text(guide.terms)) return json({error:'Save the Complete Guide as a £4.99 one-off guide with purchase terms first.'},409);
+      const [version]=await query('SELECT * FROM education_versions WHERE product=$1 AND published_at<=now() ORDER BY published_at DESC LIMIT 1',[PAID_GUIDE]);
+      if (!version || !await approvedBytes(version)) return json({error:'Release a verified edition of the Complete Guide first.'},409);
+      if (!guide.stripe_product && !guide.stripe_price) {
+        try { Object.assign(guide,await prepareGuideSandboxPrice(stripeClient(),guide.title)); }
+        catch { return json({error:'Stripe could not prepare the £4.99 sandbox price. Check the sandbox key’s product and price permissions.'},502); }
+      }
+      return await productSave({...guide,status:'published'},user.id,deployment);
+    }
     if (action==='product') return await productSave(body,user.id,deployment);
     if (action==='category' && safeSlug(body.slug) && text(body.name)) {
       await transaction(async (execute) => {

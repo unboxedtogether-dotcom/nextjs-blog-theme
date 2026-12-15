@@ -2,7 +2,6 @@ import { getUser } from '@netlify/identity';
 import { authoriseAdmin, ensureProfile,withMemberAccess } from './_shared/member-access.mjs';
 import { addFreeChallengeGuide, approvedBytes, audit, canCheckout, catalogueJoins, catalogueProjection,deployContext, eligible, FREE_GUIDE, PAID_GUIDE, grant, isSameOrigin, json, liveCheckoutEnabled, privateHeaders, publications, publicProduct, query, safeSlug, syncBenefits, transaction, uuid } from './_shared/education.mjs';
 import { buildGuide } from './barcode-guide.mjs';
-import { contentsOf, openPublication, renderPublicationPage } from './_shared/publication-render.mjs';
 
 const images = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 const assetType = (key) => Object.keys(images).find((type) => key.endsWith(`.${images[type]}`));
@@ -66,6 +65,7 @@ async function reader(request, user, slug, action, url) {
   const bytes = asset.asset_key === 'builtin-free' ? await buildGuide(asset.edition) : await approvedBytes(asset);
   if (!bytes) return json({ error: 'Publication file unavailable. Please contact support.' }, 503);
   if (action === 'download') return new Response(bytes, { headers: { ...privateHeaders, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${slug}.pdf"` } });
+  const { contentsOf, openPublication, renderPublicationPage } = await import('./_shared/publication-render.mjs');
   const document = await openPublication(bytes);
   try {
     if (action === 'page') return json(await renderPublicationPage(document,page,access.watermark ? access.reference || 'ADMIN PREVIEW' : null));
