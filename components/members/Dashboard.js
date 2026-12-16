@@ -86,7 +86,7 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
             <span>My Barcode Challenge</span>
             <h2>The 30-Day Barcode Challenge</h2>
             {challengeStatus && <p><strong>{challengeStatus}</strong>{challenge.participant.startDate && ` · Start ${dateLabel(challenge.participant.startDate)}`}</p>}
-            <p>Join for free, get the Barcode Challenge — Free Information Guide, choose your start date and follow your 30 days.</p>
+            <p>Join for free, get the Barcode Challenge Free Information Guide, choose your start date and follow your 30 days.</p>
             <strong>Open My Barcode Challenge →</strong>
           </Link>
 
