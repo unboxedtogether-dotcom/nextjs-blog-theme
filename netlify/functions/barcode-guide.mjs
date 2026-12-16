@@ -33,7 +33,7 @@ let guideCache = null;
 export async function buildGuide(version) {
   if (guideCache?.version === version) return guideCache.bytes;
   const doc = await PDFDocument.create();
-  doc.setTitle('Barcode Challenge — Free Information Guide');
+  doc.setTitle('Barcode Challenge Free Information Guide');
   doc.setAuthor('Unboxed Together');
   doc.setSubject('Understand your food. Understand yourself.');
   doc.setKeywords(['Unboxed Together', 'Barcode Challenge', version]);

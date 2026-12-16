@@ -35,7 +35,7 @@ const explore = [
   {
     icon: 'barcode', status: 'Available now', live: true,
     title: 'The 30-Day Barcode Challenge',
-    text: 'Join for free, get the Barcode Challenge — Free Information Guide and learn to recognise what’s in everyday food.',
+    text: 'Join for free, get the Barcode Challenge Free Information Guide and learn to recognise what’s in everyday food.',
     href: '/barcode-challenge', cta: 'Discover the challenge',
   },
   {

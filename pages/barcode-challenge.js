@@ -181,7 +181,7 @@ export default function BarcodeChallenge({ trishaPhoto }) {
               <div className="bc-hero__guide" aria-label="Preview of the two-page Barcode Challenge guide">
                 <figure className="bc-guide-page is-back"><Image src="/images/barcode-challenge/guide-back-preview.jpg" alt="Preview of page 2 of the guide: how to do the challenge, build your plate, three easy meals and a simple first shop" width={420} height={594} sizes="(max-width: 800px) 45vw, 16rem" /></figure>
                 <figure className="bc-guide-page is-front"><Image src="/images/barcode-challenge/guide-front-preview.jpg" alt="Preview of page 1 of the guide: The 30-Day Barcode Challenge — what does your food give you, and your food needs feeding too" width={420} height={594} sizes="(max-width: 800px) 45vw, 16rem" priority /></figure>
-                <p className="bc-guide-note">Barcode Challenge — Free Information Guide · two printable pages</p>
+                <p className="bc-guide-note">Barcode Challenge Free Information Guide · two printable pages</p>
               </div>
             </div>
           </section>
