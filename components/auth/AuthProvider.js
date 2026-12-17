@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getUser, onAuthChange, refreshSession } from '@netlify/identity';
 import { rememberAccount } from '../../utils/member-cookie';
+import { clearLocalSession, ensureFreshSession } from '../../utils/session';
 
 const AuthContext = createContext({ user: null, loading: true, member: null, refresh: async () => {}, updateMember: () => {} });
 
@@ -26,10 +27,16 @@ export function AuthProvider({ children }) {
       return undefined;
     }
 
-    getUser().then((currentUser) => {
+    // A remembered user whose token has expired and cannot be renewed is
+    // treated as signed out, so the login form is shown instead of a loop.
+    getUser().then(async (currentUser) => {
+      if (currentUser && !await ensureFreshSession()) {
+        clearLocalSession();
+        currentUser = null;
+      }
       setUser(currentUser);
       setLoading(false);
-    });
+    }).catch(() => { setUser(null); setLoading(false); });
     return onAuthChange((_event, nextUser) => {
       setUser(nextUser || null);
       setLoading(false);

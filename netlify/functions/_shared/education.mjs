@@ -57,7 +57,15 @@ export async function syncBenefits(userId, execute = query) {
   await execute(`INSERT INTO education_licences(user_id,product)
     SELECT p.id,b.product FROM profiles p JOIN education_membership_benefits b ON b.tier_id=p.membership_tier
     WHERE p.id=$1 AND p.membership_status='active' ON CONFLICT DO NOTHING`, [userId]);
+  await execute(`INSERT INTO education_licences(user_id,product)
+    SELECT s.user_id,b.product FROM membership_subscriptions s JOIN membership_plans mp ON mp.slug=s.plan
+    JOIN education_membership_benefits b ON b.tier_id=mp.tier_id JOIN profiles p ON p.id=s.user_id
+    WHERE s.user_id=$1 AND s.status IN (${subscriptionAccessStates}) ON CONFLICT DO NOTHING`, [userId]);
 }
+
+// Stripe keeps a subscription past_due while it retries a renewal, so access
+// continues during that grace period and ends once Stripe cancels or marks it unpaid.
+export const subscriptionAccessStates = `'active','trialing','past_due'`;
 
 export const eligible = `WITH access_sources AS (
   SELECT e.user_id,e.product,e.source,e.version_id,e.includes_updates,e.granted_at
@@ -65,6 +73,10 @@ export const eligible = `WITH access_sources AS (
   UNION ALL
   SELECT p.id,b.product,'membership',NULL,true,p.created_at FROM profiles p
   JOIN education_membership_benefits b ON b.tier_id=p.membership_tier WHERE p.id=$1 AND p.membership_status='active'
+  UNION ALL
+  SELECT s.user_id,b.product,'membership',NULL,true,coalesce(s.started_at,s.created_at) FROM membership_subscriptions s
+  JOIN membership_plans mp ON mp.slug=s.plan JOIN education_membership_benefits b ON b.tier_id=mp.tier_id
+  WHERE s.user_id=$1 AND s.status IN ('active','trialing','past_due')
 ), eligible_versions AS (
   SELECT s.product,s.source,s.granted_at,v.id AS version_id,v.edition,v.page_count,v.published_at,v.asset_key,v.changes
   FROM access_sources s LEFT JOIN education_versions pinned ON pinned.id=s.version_id

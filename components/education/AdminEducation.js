@@ -50,6 +50,51 @@ function ProductEditor({data,save}) {
   </div>;
 }
 
+
+const freshPlan={slug:'',tier_id:'',name:'',summary:'',description:'',terms:'',status:'draft',position:0,amount:499,currency:'gbp',billing_interval:'month',stripe_product:'',stripe_price:'',includes:[]};
+
+function SandboxSetup({data,save}) {
+  const [busy,setBusy]=useState(false);
+  if (!data.sandbox) return <section className="edu-panel"><h3>Stripe environment</h3><p>{data.live?'Live payments are enabled in this environment.':data.checkout?'Checkout is enabled.':'Checkout is off in this environment. Paid products and memberships cannot be published here.'}</p></section>;
+  return <section className="edu-panel"><h3>Prepare sandbox catalogue</h3><p>Creates or reuses the Stripe sandbox product and £4.99 price for the Complete Guide and Tier 1 (monthly), sets up the billing portal, and publishes both in this test environment only. Running it again never creates duplicates. The live site and live Stripe account are not changed.</p>
+    <button className="edu-button" type="button" disabled={busy} onClick={async () => {setBusy(true);try {await save('prepare-sandbox',{});} finally {setBusy(false);}}}>{busy?'Preparing sandbox…':'Prepare sandbox products, prices and portal'}</button></section>;
+}
+
+function PlanEditor({data,save}) {
+  const [selected,setSelected]=useState('');
+  const [plan,setPlan]=useState(freshPlan);
+  const [tier,setTier]=useState({id:'',name:''});
+  const patch=(key,value) => setPlan((old) => ({...old,[key]:value}));
+  const choose=(slug) => {
+    setSelected(slug);
+    const record=data.plans.find((item) => item.slug===slug);
+    setPlan(record?{...freshPlan,...record,stripe_product:record.stripe_product || '',stripe_price:record.stripe_price || '',includes:record.includes.map((item) => item.slug)}:freshPlan);
+  };
+  return <div className="edu-admin">
+    <SandboxSetup data={data} save={save} />
+    <form className="edu-panel" onSubmit={(event) => {event.preventDefault();save('tier',{id:slugify(tier.id || tier.name),name:tier.name}).then((ok) => {if(ok) setTier({id:'',name:''});});}}><h3>Membership tiers</h3><p>{data.tiers.map((item) => `${item.name} (${item.id})`).join(' · ')}</p><label>Tier name<input required value={tier.name} onChange={(event) => setTier((old) => ({...old,name:event.target.value}))} /></label><label>Tier ID (optional)<input value={tier.id} onChange={(event) => setTier((old) => ({...old,id:event.target.value}))} /></label><button className="edu-button">Save tier</button></form>
+    <section className="edu-panel"><h3>Membership plans</h3><label>Choose a plan<select value={selected} onChange={(event) => choose(event.target.value)}><option value="">Create plan</option>{data.plans.map((item) => <option key={item.slug} value={item.slug}>{item.name} — {item.status}</option>)}</select></label>
+      <form onSubmit={(event) => {event.preventDefault();save('plan',{...plan,amount:Number(plan.amount)}).then((ok) => {if(ok) setSelected(plan.slug);});}}>
+        <div className="edu-admin-grid">
+          <label>Plan URL slug<input required readOnly={Boolean(selected)} value={plan.slug} onChange={(event) => patch('slug',slugify(event.target.value))} /></label>
+          <label>Name<input required value={plan.name} onChange={(event) => patch('name',event.target.value)} /></label>
+          <label>Membership tier<select required value={plan.tier_id} onChange={(event) => patch('tier_id',event.target.value)}><option value="">Choose a tier</option>{data.tiers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <label>Status<select value={plan.status} onChange={(event) => patch('status',event.target.value)}>{['draft','published','hidden','archived'].map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label>Amount in minor units<input value={plan.amount ?? ''} onChange={(event) => patch('amount',event.target.value)} /></label>
+          <label>Currency code<input value={plan.currency || ''} onChange={(event) => patch('currency',event.target.value)} /></label>
+          <label>Billing interval<select value={plan.billing_interval} onChange={(event) => patch('billing_interval',event.target.value)}><option value="month">Monthly</option><option value="year">Yearly</option></select></label>
+          <label>Display order<input type="number" value={plan.position || 0} onChange={(event) => patch('position',event.target.value)} /></label>
+          <label>Stripe Product ID ({data.live?'live':'sandbox'})<input value={plan.stripe_product || ''} onChange={(event) => patch('stripe_product',event.target.value)} /></label>
+          <label>Stripe recurring Price ID ({data.live?'live':'sandbox'})<input value={plan.stripe_price || ''} onChange={(event) => patch('stripe_price',event.target.value)} /></label>
+          {[['summary','Short description'],['description','Full description'],['terms','Membership terms']].map(([key,label]) => <label key={key}>{label}<textarea rows="3" value={plan[key] || ''} onChange={(event) => patch(key,event.target.value)} /></label>)}
+        </div>
+        <fieldset><legend>Content included with this tier</legend>{data.products.map((product) => <label className="edu-checkbox" key={product.slug}><input type="checkbox" checked={plan.includes.includes(product.slug)} onChange={(event) => patch('includes',event.target.checked?[...plan.includes,product.slug]:plan.includes.filter((slug) => slug!==product.slug))} />{product.title}</label>)}</fieldset>
+        <p>Publishing checks the Stripe price for this environment. Prices and Stripe IDs are stored separately for sandbox and live, so editing here never changes the other environment.</p>
+        <button className="edu-button">Save plan</button>
+      </form></section>
+  </div>;
+}
+
 function AccessEditor({data,save}) {
   const [member,setMember]=useState('');
   const [search,setSearch]=useState('');
@@ -94,10 +139,10 @@ export function AdminEducation() {
   const save=async (action,body) => {
     if (busy) return false;
     setBusy(true);setMessage('');
-    try { await educationRequest(`${root}/${action}`,body);setSnapshot(current);setRevision((value) => value+1);setMessage('Saved.');return true; }
+    try { const result=await educationRequest(`${root}/${action}`,body);setSnapshot(current);setRevision((value) => value+1);setMessage(result.steps?`Done: ${result.steps.join(' · ')}.`:'Saved.');return true; }
     catch (failure) {setMessage(failure.message);return false;} finally {setBusy(false);}
   };
-  return <section className="edu-admin"><h2>Products &amp; Education</h2><div className="edu-actions">{['Products','Complimentary access','Navigation & promotions'].map((name) => <button key={name} type="button" aria-pressed={section===name} onClick={() => setSection(name)}>{name}</button>)}</div>{busy && <p role="status">Saving…</p>}{(message || error) && <p role="status">{message || error}</p>}{!current?<p>Loading education settings…</p>:section==='Products'?<ProductEditor data={current} save={save} />:section==='Complimentary access'?<AccessEditor data={current} save={save} />:<SiteEditor data={current} save={save} />}</section>;
+  return <section className="edu-admin"><h2>Products &amp; Education</h2><div className="edu-actions">{['Products','Membership plans','Complimentary access','Navigation & promotions'].map((name) => <button key={name} type="button" aria-pressed={section===name} onClick={() => setSection(name)}>{name}</button>)}</div>{busy && <p role="status">Saving…</p>}{(message || error) && <p role="status">{message || error}</p>}{!current?<p>Loading education settings…</p>:section==='Products'?<ProductEditor data={current} save={save} />:section==='Membership plans'?<PlanEditor data={current} save={save} />:section==='Complimentary access'?<AccessEditor data={current} save={save} />:<SiteEditor data={current} save={save} />}</section>;
 }
 
 export function AdminEducationSales() {
@@ -105,6 +150,12 @@ export function AdminEducationSales() {
   const [revision,setRevision]=useState(0);
   const [message,setMessage]=useState('');
   const {data,error}=useEducation(`${root}/sales?${filter}&revision=${revision}`);
+  const refund=async (order) => {
+    if (!window.confirm(`Refund ${priceLabel(order.amount-order.refunded,order.currency)} in full for this order? Purchase access for this order will be withdrawn.`)) return;
+    setMessage('Requesting the refund from Stripe…');
+    try {await educationRequest('/api/education-payments/refund',{id:order.id});setMessage('Refund requested. Access updates when Stripe confirms it.');setRevision((value) => value+1);}
+    catch (failure) {setMessage(failure.message);}
+  };
   const reconcile=async (id) => {
     setMessage('Checking the payment with Stripe…');
     try {await educationRequest('/api/education-payments/reconcile',{id});setMessage('Order checked.');setRevision((value) => value+1);}
@@ -114,6 +165,35 @@ export function AdminEducationSales() {
     <form className="edu-filters" onSubmit={(event) => {event.preventDefault();setFilter(new URLSearchParams(new FormData(event.currentTarget)).toString());}}><label>Member or order<input name="search" /></label><label>Product slug<input name="product" /></label><label>From<input type="date" name="from" /></label><label>Through<input type="date" name="to" /></label><label>Payment status<select name="status"><option value="">All</option>{['paid','pending','failed','expired','refunded','partially_refunded','disputed'].map((item) => <option key={item}>{item}</option>)}</select></label><label>Fulfilment<select name="fulfilment"><option value="">All</option><option value="fulfilled">Delivered</option><option value="unfulfilled">Not delivered</option></select></label><button className="edu-button">Apply filters</button><a href={`${root}/export?${filter}`}>Export CSV</a></form>
     {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
     {data && <><p>Free resources obtained: {data.grants.free} · Complimentary access grants: {data.grants.complimentary}</p>{data.totals.map((item) => <article className="edu-panel" key={`${item.product}-${item.currency}`}><strong>{item.title}</strong><p>{item.completed} completed / products sold · Sales {priceLabel(item.sales,item.currency)} · Discounts {priceLabel(item.discounts,item.currency)} · Refunds {priceLabel(item.refunds,item.currency)} · Net {priceLabel(item.sales-item.refunds,item.currency)} · {item.pending} pending · {item.failed} failed · {item.disputed} disputed</p></article>)}
-    {!data.rows.length && <p>No orders match these filters.</p>}{data.rows.map((order) => <article className="edu-panel" key={order.id}><strong>{order.title} · {order.state} · {priceLabel(order.amount,order.currency)}</strong><p>{order.display_name} · {order.account_email} · {dateLabel(order.created_at)} · {order.fulfilled?'Purchase access active':'Purchase access not active'}</p><p>Order {order.id}{order.payment_intent && <> · <a href={`https://dashboard.stripe.com/${data.live?'':'test/'}payments/${order.payment_intent}`} target="_blank" rel="noreferrer">Open Stripe transaction</a></>}</p><button type="button" onClick={() => reconcile(order.id)}>Reconcile with Stripe</button></article>)}</>}
+    {!data.rows.length && <p>No orders match these filters.</p>}{data.rows.map((order) => <article className="edu-panel" key={order.id}><strong>{order.title} · {order.state} · {priceLabel(order.amount,order.currency)}</strong><p>{order.display_name} · {order.account_email} · {dateLabel(order.created_at)} · {order.fulfilled?'Purchase access active':'Purchase access not active'}</p><p>Order {order.id}{order.payment_intent && <> · <a href={`https://dashboard.stripe.com/${data.live?'':'test/'}payments/${order.payment_intent}`} target="_blank" rel="noreferrer">Open Stripe transaction</a></>}</p><div className="edu-actions"><button type="button" onClick={() => reconcile(order.id)}>Reconcile with Stripe</button>{['paid','partially_refunded'].includes(order.state) && <button type="button" onClick={() => refund(order)}>Refund in full</button>}</div></article>)}</>}
+  </section>;
+}
+
+const stateNames={active:'Active',trialing:'Trial',past_due:'Past due',unpaid:'Unpaid',canceled:'Cancelled',incomplete:'Incomplete',incomplete_expired:'Incomplete (expired)',paused:'Paused'};
+
+export function AdminSubscriptions() {
+  const [filter,setFilter]=useState('');
+  const [revision,setRevision]=useState(0);
+  const [message,setMessage]=useState('');
+  const {data,error}=useEducation(`${root}/subscriptions?${filter}&revision=${revision}`);
+  const act=async (action,body,question,done) => {
+    if (question && !window.confirm(question)) return;
+    setMessage('Contacting Stripe…');
+    try {await educationRequest(`${root}/${action}`,body);setMessage(done);setRevision((value) => value+1);}
+    catch (failure) {setMessage(failure.message);}
+  };
+  const stripeBase=`https://dashboard.stripe.com/${data?.live?'':'test/'}`;
+  return <section className="edu-admin"><h2>Subscriptions</h2><p>{data?.live?'Live subscriptions':'Test (sandbox) subscription records'} · Monthly recurring is the sum of active plans not set to cancel. Collected and refunded are invoice totals, not Stripe fees or payouts.</p>
+    <form className="edu-filters" onSubmit={(event) => {event.preventDefault();setFilter(new URLSearchParams(new FormData(event.currentTarget)).toString());}}><label>Member, subscription or Stripe ID<input name="search" /></label><label>Status<select name="status"><option value="">All</option>{['pending',...Object.keys(stateNames),'expired'].map((item) => <option key={item} value={item}>{stateNames[item] || item}</option>)}</select></label><button className="edu-button">Apply filters</button></form>
+    {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
+    {data && <>{data.totals.map((item) => <article className="edu-panel" key={`${item.name}-${item.currency}`}><strong>{item.name}</strong><p>{item.active} active · {item.cancelling} cancelling at period end · {item.past_due} past due · {item.cancelled} cancelled · Monthly recurring {priceLabel(item.monthly_recurring,item.currency)} · Collected {priceLabel(item.collected,item.currency)} · Refunded {priceLabel(item.refunded,item.currency)}</p></article>)}
+      {!data.rows.length && <p>No subscriptions match these filters.</p>}
+      {data.rows.map((row) => <article className="edu-panel" key={row.id}><strong>{row.name} · {stateNames[row.status] || row.status}{row.cancel_at_period_end && row.status!=='canceled' ? ' · cancels at period end' : ''} · {priceLabel(row.amount,row.currency)}/{row.billing_interval}</strong>
+        <p>{row.display_name || 'Unknown member'} · {row.account_email || '—'} · Started {dateLabel(row.started_at || row.created_at)}{row.current_period_end && ` · Period ends ${dateLabel(row.current_period_end)}`}{row.ended_at && ` · Ended ${dateLabel(row.ended_at)}`}</p>
+        <p>Subscription {row.id}{row.stripe_subscription && <> · <a href={`${stripeBase}subscriptions/${row.stripe_subscription}`} target="_blank" rel="noreferrer">Open in Stripe</a></>}</p>
+        {row.invoices.length>0 && <ul>{row.invoices.map((invoice) => <li key={invoice.id}>{invoice.number || invoice.id} · {invoice.status} · {priceLabel(invoice.amount_paid,invoice.currency)}{invoice.amount_refunded>0 && ` · refunded ${priceLabel(invoice.amount_refunded,invoice.currency)}`} · {dateLabel(invoice.paid_at)} {invoice.payment_intent && invoice.amount_paid>invoice.amount_refunded && <button type="button" onClick={() => act('invoice-refund',{id:invoice.id},`Refund ${priceLabel(invoice.amount_paid-invoice.amount_refunded,invoice.currency)} for this invoice? This does not cancel the membership.`,'Refund requested.')}>Refund invoice</button>}</li>)}</ul>}
+        <div className="edu-actions"><button type="button" onClick={() => act('subscription-sync',{id:row.id},null,'Subscription checked with Stripe.')}>Reconcile with Stripe</button>
+          {['active','trialing','past_due','unpaid','paused','incomplete'].includes(row.status) && row.stripe_subscription && <>{!row.cancel_at_period_end && <button type="button" onClick={() => act('subscription-cancel',{id:row.id,immediately:false},'Cancel at the end of the current period? The member keeps access until then.','Set to cancel at period end.')}>Cancel at period end</button>}<button type="button" onClick={() => act('subscription-cancel',{id:row.id,immediately:true},'Cancel immediately? Included content is withdrawn now. This does not refund any payment.','Cancelled immediately.')}>Cancel immediately</button></>}</div>
+      </article>)}</>}
   </section>;
 }

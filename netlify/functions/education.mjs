@@ -2,6 +2,7 @@ import { getUser } from '@netlify/identity';
 import { authoriseAdmin, ensureProfile,withMemberAccess } from './_shared/member-access.mjs';
 import { addFreeChallengeGuide, approvedBytes, audit, canCheckout, catalogueJoins, catalogueProjection,deployContext, eligible, FREE_GUIDE, PAID_GUIDE, grant, isSameOrigin, json, liveCheckoutEnabled, privateHeaders, publications, publicProduct, query, safeSlug, syncBenefits, transaction, uuid } from './_shared/education.mjs';
 import { buildGuide } from './barcode-guide.mjs';
+import { ensureSandboxCatalogue } from './_shared/sandbox-catalogue.mjs';
 
 const images = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 const assetType = (key) => Object.keys(images).find((type) => key.endsWith(`.${images[type]}`));
@@ -97,6 +98,7 @@ export default async function education(request,context) {
       const links=navigation?.links.filter((link) => !link.href.startsWith('/education/') || publicSlugs.has(link.href));
       return Response.json({ links:links || null }, { headers: { 'Cache-Control': 'public, max-age=30' } });
     }
+    if (['catalogue','promotion','publication'].includes(resource)) await ensureSandboxCatalogue(deployment);
     const user = await getUser();
     if (resource === 'catalogue' && request.method === 'GET' && (!slug || safeSlug(slug))) {
       const previewSlug = ['deploy-preview', 'branch-deploy', 'dev'].includes(deployment) ? PAID_GUIDE : null;

@@ -1,7 +1,8 @@
 import { getUser } from '@netlify/identity';
 import { authoriseAdmin, ensureProfile } from './_shared/member-access.mjs';
 import { approvedBytes, canCheckout,deployContext, isSameOrigin, json, liveCheckoutEnabled, query, safeSlug } from './_shared/education.mjs';
-import { checkout, events, reconcile, stripeClient } from './_shared/education-payment.mjs';
+import { checkout, events, reconcile, refundOrder, stripeClient } from './_shared/education-payment.mjs';
+import { completeSubscriptionCheckout, recordInvoice, recordMembershipCharge, syncSubscription } from './_shared/membership-payment.mjs';
 
 export default async function payments(request,context) {
   if (request.method !== 'POST') return json({error:'Method not allowed.'},405);
@@ -21,8 +22,14 @@ export default async function payments(request,context) {
       }
       if (event.livemode !== live || !events.has(event.type)) return json({received:true});
       const item = event.data.object;
-      if (event.type.startsWith('checkout.')) {
+      if (event.type.startsWith('checkout.') && item.mode === 'subscription') {
+        await completeSubscriptionCheckout(stripe,live,item);
+      } else if (event.type.startsWith('checkout.')) {
         if (item.metadata?.education_order) await reconcile(deployment,item.metadata.education_order,item.id,event);
+      } else if (event.type.startsWith('customer.subscription.')) {
+        await syncSubscription(stripe,live,item.id);
+      } else if (event.type.startsWith('invoice.')) {
+        await recordInvoice(stripe,live,item.id);
       } else {
         const intentId = item.payment_intent || (item.charge && (await stripe.charges.retrieve(item.charge)).payment_intent);
         if (intentId) {
@@ -32,6 +39,8 @@ export default async function payments(request,context) {
             const sessions = await stripe.checkout.sessions.list({payment_intent:intent.id,limit:1});
             if (!sessions.data.length) return json({error:'Checkout not yet available.'},503);
             await reconcile(deployment,order,sessions.data[0].id,event);
+          } else {
+            await recordMembershipCharge(stripe,live,intent.id);
           }
         }
       }
@@ -45,6 +54,11 @@ export default async function payments(request,context) {
       const {id} = await request.json();
       return await reconcile(deployment,id,null,null,user.id) ? json({ok:true}) : json({error:'Order not available in this payment environment.'},404);
     }
+    if (action === 'refund') {
+      if (!await authoriseAdmin(user)) return json({error:'Forbidden.'},403);
+      const {id} = await request.json();
+      return await refundOrder(deployment,id,user.id) ? json({ok:true}) : json({error:'This order has no refundable payment in this payment environment.'},404);
+    }
     if (action !== 'checkout') return json({error:'Not found.'},404);
     const {slug,accept,immediate,cancellation} = await request.json();
     if (!safeSlug(slug) || accept !== true) return json({error:'Review and accept the purchase information before continuing.'},400);
@@ -54,7 +68,8 @@ export default async function payments(request,context) {
     if (!user.confirmedAt && !verified) return json({error:'Confirm your email address before purchasing.'},403);
     const result = await checkout(user,slug,url.origin,approvedBytes,{immediate:immediate===true,cancellation:cancellation===true},deployment);
     return json(result,result.status || 200);
-  } catch {
+  } catch (error) {
+    console.error('Payment request failed', error?.type || 'SERVICE_ERROR', error?.code || '', error?.requestId || '');
     return json({error:'Payment could not be processed. Please try again or contact support.'},503);
   }
 }

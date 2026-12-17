@@ -78,7 +78,8 @@ test('sandbox guide setup creates a one-off £4.99 price once and rejects a mism
         creations+=1;
         assert.deepEqual(input.default_price_data,{unit_amount:499,currency:'gbp'});
         assert.ok(options.idempotencyKey);
-        product={id:input.id,default_price:'price_test_guide',active:true,livemode:false};
+        assert.equal(input.tax_code,'txcd_10302001');
+        product={id:input.id,default_price:'price_test_guide',active:true,livemode:false,tax_code:input.tax_code};
         return product;
       },
     },

@@ -7,7 +7,7 @@ import { coreNavigation,defaultNavigation,isCurrent,navigationOptions,updateLega
 import { useAuth } from './auth/AuthProvider';
 import BrandLogo from './BrandLogo';
 
-const account = [['/members','My Dashboard'],['/members/library','My Library'],['/members/progress','My Progress'],['/members/barcode-challenge','My Challenges'],['/members/purchases','My Purchases'],['/members#my-subscription','My Membership'],['/members/profile','Account Settings'],['/members/refer-a-friend','Refer a Friend'],['/members#contact','Help & Support']];
+const account = [['/members','My Dashboard'],['/members/library','My Library'],['/members/progress','My Progress'],['/members/barcode-challenge','My Challenges'],['/members/purchases','My Purchases'],['/members/membership','My Membership'],['/membership','Membership Plans'],['/members/profile','Account Settings'],['/members/refer-a-friend','Refer a Friend'],['/members#contact','Help & Support']];
 
 function Menu({label,children,align}) {
   const ref=useRef(null);
@@ -46,7 +46,7 @@ export default function Navigation() {
         {account.map(([href,label]) => <li key={href}><Link href={href} aria-current={router.pathname===href?'page':undefined}>{label}</Link></li>)}
         {member?.isAdmin && <li><Link href="/members/admin">Admin / Team area</Link></li>}
         <li><button type="button" onClick={() => signOutCompletely()}>Log Out</button></li>
-      </> : <><li><Link href={joinHref(router.asPath)}>Join for Free</Link></li><li><Link href={loginHref(router.asPath)}>Log In</Link></li></>}
+      </> : <><li><Link href={joinHref(router.asPath)}>Join for Free</Link></li><li><Link href="/membership">Membership Plans</Link></li><li><Link href={loginHref(router.asPath)}>Log In</Link></li></>}
     </Menu></div>
     <nav className="edu-main-nav" aria-label="Main navigation">
       {[...core.slice(0,2),...(first?[first]:[]),core[2],...rest].map((link) => <NavLink key={link.href} link={link} path={router.pathname} />)}

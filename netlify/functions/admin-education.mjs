@@ -2,9 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { getUser } from '@netlify/identity';
 import { PDFDocument } from 'pdf-lib';
 import { authoriseAdmin } from './_shared/member-access.mjs';
-import { approvedBytes,audit,canCheckout,deployContext,FREE_GUIDE,PAID_GUIDE,grant,isSameOrigin,json,privateHeaders,publications,query,safeSlug,transaction,uuid } from './_shared/education.mjs';
+import { approvedBytes,audit,canCheckout,deployContext,FREE_GUIDE,PAID_GUIDE,grant,isSameOrigin,json,privateHeaders,publications,query,readyForCheckout,safeSlug,transaction,uuid } from './_shared/education.mjs';
+import { adminCancel,adminRefundInvoice,ensurePortalConfiguration,planJoins,planProjection,prepareTierSandboxPrice,syncSubscription,TIER_ONE,verifyRecurringPrice } from './_shared/membership-payment.mjs';
 import { prepareGuideSandboxPrice,stripeClient,verifyPrice } from './_shared/education-payment.mjs';
 import { navigationOptions } from '../../utils/site-navigation.js';
+import { ensureSandboxCatalogue } from './_shared/sandbox-catalogue.mjs';
 
 const text = (value,limit=300) => typeof value === 'string' ? value.trim().slice(0,limit) : '';
 const bool = (value) => value === true;
@@ -76,6 +78,117 @@ async function productSave(body, admin, deployment) {
   return json({ok:true});
 }
 
+
+const planStates = ['draft','published','hidden','archived'];
+
+async function planSave(body, admin, deployment) {
+  const slug = body.slug;
+  const status = planStates.includes(body.status) ? body.status : 'draft';
+  const live = deployment==='production';
+  const amount = Number(body.amount);
+  const currency = text(body.currency,3).toLowerCase();
+  const interval = body.billing_interval==='year' ? 'year' : 'month';
+  const name = text(body.name,200);
+  const terms = text(body.terms,6000);
+  const stripeProduct = text(body.stripe_product,100) || null;
+  const stripePrice = text(body.stripe_price,100) || null;
+  if (!safeSlug(slug) || !safeSlug(body.tier_id) || !name) return json({error:'Complete the plan URL slug, tier and name.'},400);
+  if (!Number.isInteger(amount) || amount < 1 || amount > 10000000 || !/^[a-z]{3}$/.test(currency)) return json({error:'Enter a valid recurring price in minor currency units.'},400);
+  if ((stripePrice || stripeProduct) && (!/^prod_\w+$/.test(stripeProduct || '') || !/^price_\w+$/.test(stripePrice || ''))) return json({error:'Enter both Stripe identifiers.'},400);
+  const [tier] = await query('SELECT id FROM membership_tiers WHERE id=$1',[body.tier_id]);
+  if (!tier) return json({error:'Choose an existing membership tier.'},400);
+  if (status==='published') {
+    if (!canCheckout(deployment) || !stripePrice || !stripeProduct || !terms) return json({error:'Publishing a paid membership requires verified Stripe configuration for this environment and membership terms.'},409);
+    try { await verifyRecurringPrice(stripeClient(),stripeProduct,stripePrice,amount,currency,interval,live); } catch { return json({error:'Stripe did not verify this recurring price, interval, currency or product.'},409); }
+  }
+  await transaction(async (execute) => {
+    await execute(`INSERT INTO membership_plans(slug,tier_id,name,summary,description,terms,status,position) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+      ON CONFLICT(slug) DO UPDATE SET tier_id=EXCLUDED.tier_id,name=EXCLUDED.name,summary=EXCLUDED.summary,description=EXCLUDED.description,terms=EXCLUDED.terms,status=EXCLUDED.status,position=EXCLUDED.position,updated_at=now()`,
+    [slug,body.tier_id,name,text(body.summary,600),text(body.description,12000),terms,status,integer(body.position)]);
+    const [old] = await execute('SELECT * FROM membership_plan_prices WHERE plan=$1 AND livemode=$2 AND active FOR UPDATE',[slug,live]);
+    const changed = !old || old.amount!==amount || old.currency!==currency || old.billing_interval!==interval || old.stripe_price!==stripePrice || old.stripe_product!==stripeProduct;
+    if (old && changed) await execute('UPDATE membership_plan_prices SET active=false WHERE id=$1',[old.id]);
+    if (changed) await execute('INSERT INTO membership_plan_prices(plan,amount,currency,billing_interval,stripe_product,stripe_price,livemode) VALUES($1,$2,$3,$4,$5,$6,$7)',[slug,amount,currency,interval,stripeProduct,stripePrice,live]);
+    if (Array.isArray(body.includes)) {
+      await execute('DELETE FROM education_membership_benefits WHERE tier_id=$1',[body.tier_id]);
+      await execute('INSERT INTO education_membership_benefits(tier_id,product) SELECT $1,slug FROM education_products WHERE slug=ANY($2::text[])',[body.tier_id,body.includes.filter(safeSlug)]);
+    }
+    await audit(execute,admin,'membership_plan_saved',slug,{status});
+  });
+  return json({ok:true});
+}
+
+async function subscriptions(url, live) {
+  const params=[live,text(url.searchParams.get('search')),text(url.searchParams.get('status'))];
+  const rows=await query(`SELECT s.id,s.user_id,s.status,s.cancel_at_period_end,s.current_period_end,s.started_at,s.canceled_at,s.ended_at,s.created_at,s.stripe_subscription,s.stripe_customer,
+      mp.name,price.amount,price.currency,price.billing_interval,p.display_name,p.account_email,
+      coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'number',i.number,'status',i.status,'amount_paid',i.amount_paid,'amount_refunded',i.amount_refunded,'currency',i.currency,'paid_at',i.paid_at,'payment_intent',i.payment_intent) ORDER BY coalesce(i.paid_at,i.created_at) DESC)
+        FROM membership_invoices i WHERE i.subscription_id=s.id),'[]'::jsonb) AS invoices
+    FROM membership_subscriptions s JOIN membership_plans mp ON mp.slug=s.plan JOIN membership_plan_prices price ON price.id=s.price_id LEFT JOIN profiles p ON p.id=s.user_id
+    WHERE s.livemode=$1 AND ($2='' OR p.display_name ILIKE '%'||$2||'%' OR p.account_email ILIKE '%'||$2||'%' OR s.id::text=$2 OR s.stripe_subscription=$2) AND ($3='' OR s.status=$3)
+    ORDER BY s.created_at DESC LIMIT 200`,params);
+  const totals=await query(`SELECT mp.name,price.currency,count(*) FILTER(WHERE s.status IN ('active','trialing','past_due'))::int AS active,
+      count(*) FILTER(WHERE s.status IN ('active','trialing','past_due') AND s.cancel_at_period_end)::int AS cancelling,
+      count(*) FILTER(WHERE s.status='past_due')::int AS past_due,count(*) FILTER(WHERE s.status='canceled')::int AS cancelled,
+      coalesce(sum(CASE WHEN price.billing_interval='year' THEN price.amount/12 ELSE price.amount END) FILTER(WHERE s.status IN ('active','trialing','past_due') AND NOT s.cancel_at_period_end),0)::int AS monthly_recurring,
+      coalesce(sum((SELECT coalesce(sum(i.amount_paid),0) FROM membership_invoices i WHERE i.subscription_id=s.id)),0)::int AS collected,
+      coalesce(sum((SELECT coalesce(sum(i.amount_refunded),0) FROM membership_invoices i WHERE i.subscription_id=s.id)),0)::int AS refunded
+    FROM membership_subscriptions s JOIN membership_plans mp ON mp.slug=s.plan JOIN membership_plan_prices price ON price.id=s.price_id
+    WHERE s.livemode=$1 AND s.status NOT IN ('pending','expired') GROUP BY mp.name,price.currency ORDER BY mp.name`,[live]);
+  return json({rows,totals,live});
+}
+
+async function publishGuideSandbox(admin, deployment) {
+  const [guide]=await query(`SELECT p.*,price.amount,price.currency,price.stripe_product,price.stripe_price
+    FROM education_products p JOIN education_prices price ON price.product=p.slug AND price.active AND NOT price.livemode
+    WHERE p.slug=$1 AND p.price_type='paid' AND p.status IN ('draft','published')`,[PAID_GUIDE]);
+  if (!guide || guide.amount!==499 || guide.currency!=='gbp' || !text(guide.terms)) return json({error:'Save the Complete Guide as a £4.99 one-off guide with purchase terms first.'},409);
+  const [version]=await query('SELECT * FROM education_versions WHERE product=$1 AND published_at<=now() ORDER BY published_at DESC LIMIT 1',[PAID_GUIDE]);
+  if (!version || !await approvedBytes(version)) return json({error:'Release a verified edition of the Complete Guide first.'},409);
+  if (!guide.stripe_product && !guide.stripe_price) {
+    try { Object.assign(guide,await prepareGuideSandboxPrice(stripeClient(),guide.title)); }
+    catch { return json({error:'Stripe could not prepare the £4.99 sandbox price. Check the sandbox key’s product and price permissions.'},502); }
+  }
+  return productSave({...guide,status:'published'},admin,deployment);
+}
+
+async function publishTierSandbox(admin, deployment) {
+  const [plan]=await query(`SELECT mp.*,price.amount,price.currency,price.billing_interval,price.stripe_product,price.stripe_price FROM membership_plans mp
+    JOIN membership_plan_prices price ON price.plan=mp.slug AND price.active AND NOT price.livemode WHERE mp.slug=$1`,[TIER_ONE]);
+  if (!plan || plan.amount!==499 || plan.currency!=='gbp' || plan.billing_interval!=='month' || !text(plan.terms)) return json({error:'Save Tier 1 as a £4.99 monthly plan with membership terms first.'},409);
+  if (!plan.stripe_product && !plan.stripe_price) {
+    try { Object.assign(plan,await prepareTierSandboxPrice(stripeClient(),plan.name)); }
+    catch { return json({error:'Stripe could not prepare the £4.99 monthly sandbox price. Check the sandbox key’s product and price permissions.'},502); }
+  }
+  return planSave({...plan,status:'published'},admin,deployment);
+}
+
+// One action that prepares the whole sandbox catalogue in a non-production
+// deploy: the Complete Guide, Tier 1 and the billing portal configuration.
+// Each step reuses what already exists, so it is safe to run repeatedly.
+async function prepareSandbox(admin, deployment) {
+  if (!readyForCheckout(deployment)) return json({error:'Sandbox setup requires a Stripe sandbox secret key and webhook secret in this non-production deploy.'},409);
+  const steps=[];
+  const [guide]=await query('SELECT status FROM education_products WHERE slug=$1',[PAID_GUIDE]);
+  if (guide?.status!=='published') {
+    const result=await publishGuideSandbox(admin,deployment);
+    if (!result.ok) return result;
+  }
+  steps.push('Complete Guide published for test purchases');
+  const [plan]=await query('SELECT status FROM membership_plans WHERE slug=$1',[TIER_ONE]);
+  if (plan?.status!=='published') {
+    const result=await publishTierSandbox(admin,deployment);
+    if (!result.ok) return result;
+  }
+  steps.push('Tier 1 membership published for test subscriptions');
+  try { await ensurePortalConfiguration(stripeClient(),false); steps.push('Billing portal configured'); }
+  catch { return json({error:'Products are ready, but Stripe could not configure the billing portal. Check the sandbox key’s billing portal permission.'},502); }
+  await audit(query,admin,'sandbox_catalogue_prepared');
+  const ids=await query(`SELECT 'guide' AS item,stripe_product,stripe_price FROM education_prices WHERE product=$1 AND active AND NOT livemode
+    UNION ALL SELECT 'tier-1',stripe_product,stripe_price FROM membership_plan_prices WHERE plan=$2 AND active AND NOT livemode`,[PAID_GUIDE,TIER_ONE]);
+  return json({ok:true,steps,ids});
+}
+
 async function upload(request, admin) {
   if (Number(request.headers.get('content-length')) > 4_100_000) return json({error:'The maximum file size is 4 MB.'},413);
   const form = await request.formData();
@@ -121,6 +234,7 @@ export default async function adminEducation(request,context) {
   const deployment=deployContext(context);
   const live=deployment==='production';
   try {
+    if (request.method==='GET') await ensureSandboxCatalogue(deployment);
     if (request.method==='GET') {
       if (action==='sales' || action==='export') {
         if (action==='export') await audit(query,user.id,'sales_export');
@@ -135,11 +249,13 @@ export default async function adminEducation(request,context) {
         return json({grants:await query(`SELECT l.user_id,l.product,p.display_name,e.id,e.source,e.granted_at,e.expires_at,e.revoked_at,e.granted_by,e.reason FROM education_licences l JOIN profiles p ON p.id=l.user_id LEFT JOIN education_entitlements e ON e.user_id=l.user_id AND e.product=l.product WHERE l.reference=$1`,[reference])});
       }
       if (action==='grants') return json({grants:await query(`SELECT e.id,e.user_id,e.product,e.granted_at,e.expires_at,e.revoked_at,e.granted_by,e.reason,l.reference,p.display_name FROM education_entitlements e JOIN education_licences l USING(user_id,product) JOIN profiles p ON p.id=e.user_id WHERE e.source='complimentary' AND ($1='' OR e.user_id=$1) ORDER BY e.granted_at DESC LIMIT 200`,[search])});
-      const [products,categories,versions,tiers,benefits,navigation,campaigns]=await Promise.all([
+      if (action==='subscriptions') return await subscriptions(url,live);
+      const [products,categories,versions,tiers,benefits,navigation,campaigns,plans]=await Promise.all([
         query(`SELECT p.*,price.amount,price.currency,price.stripe_product,price.stripe_price FROM education_products p LEFT JOIN education_prices price ON price.product=p.slug AND price.active AND price.livemode=$1 ORDER BY p.position,p.title`,[live]),
         query('SELECT * FROM education_categories ORDER BY name'),query('SELECT id,product,edition,page_count,uploaded_at,published_at,uploaded_by,changes FROM education_versions ORDER BY uploaded_at DESC'),query('SELECT id,name FROM membership_tiers ORDER BY name'),query('SELECT * FROM education_membership_benefits'),query('SELECT links FROM education_navigation WHERE id=true'),query('SELECT * FROM education_campaigns ORDER BY priority DESC'),
+        query(`SELECT ${planProjection} FROM membership_plans mp ${planJoins} ORDER BY mp.position,mp.name`,[live]),
       ]);
-      return json({products,categories,versions,tiers,benefits,links:navigation[0]?.links,campaigns,checkout:canCheckout(deployment),sandbox:deployment==='deploy-preview' && canCheckout(deployment)});
+      return json({products,categories,versions,tiers,benefits,links:navigation[0]?.links,campaigns,plans,checkout:canCheckout(deployment),live,sandbox:readyForCheckout(deployment)});
     }
     if (request.method!=='POST') return json({error:'Method not allowed.'},405);
     if (!isSameOrigin(request)) return json({error:'Invalid origin.'},403);
@@ -147,17 +263,25 @@ export default async function adminEducation(request,context) {
     const body=await request.json();
     if (action==='publish-guide-sandbox') {
       if (deployment!=='deploy-preview' || !canCheckout(deployment)) return json({error:'Publishing for a test purchase requires Stripe sandbox configuration in Deploy Preview.'},409);
-      const [guide]=await query(`SELECT p.*,price.amount,price.currency,price.stripe_product,price.stripe_price
-        FROM education_products p JOIN education_prices price ON price.product=p.slug AND price.active AND NOT price.livemode
-        WHERE p.slug=$1 AND p.price_type='paid' AND p.status IN ('draft','published')`,[PAID_GUIDE]);
-      if (!guide || guide.amount!==499 || guide.currency!=='gbp' || !text(guide.terms)) return json({error:'Save the Complete Guide as a £4.99 one-off guide with purchase terms first.'},409);
-      const [version]=await query('SELECT * FROM education_versions WHERE product=$1 AND published_at<=now() ORDER BY published_at DESC LIMIT 1',[PAID_GUIDE]);
-      if (!version || !await approvedBytes(version)) return json({error:'Release a verified edition of the Complete Guide first.'},409);
-      if (!guide.stripe_product && !guide.stripe_price) {
-        try { Object.assign(guide,await prepareGuideSandboxPrice(stripeClient(),guide.title)); }
-        catch { return json({error:'Stripe could not prepare the £4.99 sandbox price. Check the sandbox key’s product and price permissions.'},502); }
-      }
-      return await productSave({...guide,status:'published'},user.id,deployment);
+      return await publishGuideSandbox(user.id,deployment);
+    }
+    if (action==='prepare-sandbox') return await prepareSandbox(user.id,deployment);
+    if (action==='plan') return await planSave(body,user.id,deployment);
+    if (action==='tier' && safeSlug(body.id) && text(body.name,100)) {
+      await transaction(async (execute) => {
+        await execute('INSERT INTO membership_tiers(id,name) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name',[body.id,text(body.name,100)]);
+        await audit(execute,user.id,'membership_tier_saved',body.id);
+      });
+      return json({ok:true});
+    }
+    if (['subscription-cancel','subscription-sync','invoice-refund'].includes(action)) {
+      if (!canCheckout(deployment)) return json({error:'Stripe is not configured for this environment.'},409);
+      const stripe=stripeClient();
+      if (action==='invoice-refund') return await adminRefundInvoice(stripe,live,text(body.id,100),user.id) ? json({ok:true}) : json({error:'This invoice has no refundable payment.'},404);
+      if (!uuid(body.id)) return json({error:'Choose a subscription.'},400);
+      if (action==='subscription-cancel') return await adminCancel(stripe,live,body.id,body.immediately===true,user.id) ? json({ok:true}) : json({error:'This subscription is not linked to Stripe in this environment.'},404);
+      const [row]=await query('SELECT stripe_subscription FROM membership_subscriptions WHERE id=$1 AND livemode=$2',[body.id,live]);
+      return row?.stripe_subscription && await syncSubscription(stripe,live,row.stripe_subscription,{actor:user.id}) ? json({ok:true}) : json({error:'This subscription is not linked to Stripe in this environment.'},404);
     }
     if (action==='product') return await productSave(body,user.id,deployment);
     if (action==='category' && safeSlug(body.slug) && text(body.name)) {
