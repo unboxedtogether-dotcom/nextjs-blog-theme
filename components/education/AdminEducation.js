@@ -55,7 +55,8 @@ const freshPlan={slug:'',tier_id:'',name:'',summary:'',description:'',terms:'',s
 
 function SandboxSetup({data,save}) {
   const [busy,setBusy]=useState(false);
-  if (!data.sandbox) return <section className="edu-panel"><h3>Stripe environment</h3><p>{data.live?'Live payments are enabled in this environment.':data.checkout?'Checkout is enabled.':'Checkout is off in this environment. Paid products and memberships cannot be published here.'}</p></section>;
+  if (!data.sandbox) return <section className="edu-panel"><h3>Stripe environment</h3><p>{data.live?'Live payments are enabled in this environment.':data.checkout?'Checkout is enabled.':'Checkout is off in this environment. Paid products and memberships cannot be published here.'}</p>
+    {!data.checkout && data.liveStatus && <><p>Live checkout needs every item below. Only the kind of credential is shown, never its value. After changing an environment variable in Netlify, trigger a new production deploy.</p><ul className="edu-checklist">{data.liveStatus.map((item) => <li key={item.check}><strong>{item.ok?'✓ Ready':'✗ Needs attention'}</strong> · {item.check} · found: {item.found}</li>)}</ul></>}</section>;
   return <section className="edu-panel"><h3>Prepare sandbox catalogue</h3><p>Creates or reuses the Stripe sandbox product and £4.99 price for the Complete Guide and Tier 1 (monthly), sets up the billing portal, and publishes both in this test environment only. Running it again never creates duplicates. The live site and live Stripe account are not changed.</p>
     <button className="edu-button" type="button" disabled={busy} onClick={async () => {setBusy(true);try {await save('prepare-sandbox',{});} finally {setBusy(false);}}}>{busy?'Preparing sandbox…':'Prepare sandbox products, prices and portal'}</button></section>;
 }
