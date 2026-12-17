@@ -11,7 +11,7 @@ import {
   REFERRAL_BUTTON, REFERRAL_HEADLINE, REFERRAL_LEAD, REFERRAL_NOTE, REFERRAL_SUBJECT, referralInvitationText, referralKicker,
 } from '../../utils/referral-invitation.mjs';
 
-const seo = <SEO title="Refer a friend | Unboxed Together" description="Invite a friend to Unboxed Together." path="/members/refer-a-friend" />;
+const seo = <SEO title="Refer a friend | Unboxed Together" description="Invite a friend to Unboxed Together." path="/members/refer-a-friend" noindex />;
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const stages = {
   awaiting_sharing: ['grey', 'Ready to share'],

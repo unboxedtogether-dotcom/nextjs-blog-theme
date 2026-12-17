@@ -118,7 +118,7 @@ export async function subscribe(stripe, user, slug, origin, context) {
     mode: 'subscription', customer, client_reference_id: row.id, metadata,
     line_items: [{ price: row.stripe_price, quantity: 1 }],
     subscription_data: { metadata },
-    success_url: `${origin}/members/membership?subscription=processing`,
+    success_url: `${origin}/members/profile?subscription=processing#membership`,
     cancel_url: `${origin}/membership?subscription=cancelled`,
   }, { idempotencyKey: `membership-${row.id}-v2` }).catch(async (error) => {
     if (error?.type === 'StripeInvalidRequestError') await query(`UPDATE membership_subscriptions SET status='expired',updated_at=now() WHERE id=$1 AND status='pending' AND checkout_session IS NULL`, [row.id]);
@@ -235,7 +235,7 @@ export async function portalSession(stripe, live, userId, origin) {
   const [customer] = await query('SELECT stripe_customer FROM membership_stripe_customers WHERE user_id=$1 AND livemode=$2', [userId, live]);
   if (!customer) return null;
   const configuration = await ensurePortalConfiguration(stripe, live);
-  const session = await stripe.billingPortal.sessions.create({ customer: customer.stripe_customer, configuration, return_url: `${origin}/members/membership` });
+  const session = await stripe.billingPortal.sessions.create({ customer: customer.stripe_customer, configuration, return_url: `${origin}/members/profile#membership` });
   return session.url;
 }
 

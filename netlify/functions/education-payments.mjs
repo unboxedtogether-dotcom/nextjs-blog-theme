@@ -1,7 +1,7 @@
 import { getUser } from '@netlify/identity';
 import { authoriseAdmin, ensureProfile } from './_shared/member-access.mjs';
 import { approvedBytes, canCheckout,deployContext, isSameOrigin, json, liveCheckoutEnabled, query, safeSlug } from './_shared/education.mjs';
-import { checkout, events, reconcile, refundOrder, stripeClient } from './_shared/education-payment.mjs';
+import { checkout, events, reconcile, reconcileVerifiedPayment, refundOrder, stripeClient } from './_shared/education-payment.mjs';
 import { completeSubscriptionCheckout, recordInvoice, recordMembershipCharge, syncSubscription } from './_shared/membership-payment.mjs';
 
 export default async function payments(request,context) {
@@ -9,8 +9,13 @@ export default async function payments(request,context) {
   const url = new URL(request.url);
   const [, , , action] = url.pathname.split('/');
   const deployment=deployContext(context);
-  const live=liveCheckoutEnabled(deployment);
-  if (!canCheckout(deployment)) return json({error:'Checkout is not enabled.'},503);
+  // Webhooks are processed whenever Stripe credentials exist, even if the
+  // checkout switch is turned off, so cancellations, failed renewals and
+  // refunds for existing orders and subscriptions are never dropped.
+  // Live events are only accepted on production with a live key.
+  const webhookReady = action === 'webhook' && Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET);
+  const live=webhookReady ? (deployment === 'production' && process.env.STRIPE_SECRET_KEY.startsWith('sk_live_')) : liveCheckoutEnabled(deployment);
+  if (!webhookReady && !canCheckout(deployment)) return json({error:'Checkout is not enabled.'},503);
   try {
     if (action === 'webhook') {
       const stripe = stripeClient();
@@ -25,7 +30,7 @@ export default async function payments(request,context) {
       if (event.type.startsWith('checkout.') && item.mode === 'subscription') {
         await completeSubscriptionCheckout(stripe,live,item);
       } else if (event.type.startsWith('checkout.')) {
-        if (item.metadata?.education_order) await reconcile(deployment,item.metadata.education_order,item.id,event);
+        if (item.metadata?.education_order) await reconcileVerifiedPayment(stripe,live,item.metadata.education_order,item.id,event);
       } else if (event.type.startsWith('customer.subscription.')) {
         await syncSubscription(stripe,live,item.id);
       } else if (event.type.startsWith('invoice.')) {
@@ -38,7 +43,7 @@ export default async function payments(request,context) {
           if (order) {
             const sessions = await stripe.checkout.sessions.list({payment_intent:intent.id,limit:1});
             if (!sessions.data.length) return json({error:'Checkout not yet available.'},503);
-            await reconcile(deployment,order,sessions.data[0].id,event);
+            await reconcileVerifiedPayment(stripe,live,order,sessions.data[0].id,event);
           } else {
             await recordMembershipCharge(stripe,live,intent.id);
           }

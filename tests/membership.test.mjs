@@ -91,6 +91,11 @@ test('an active subscription unlocks included content and cancellation withdraws
   const access = async () => (await store.query(`${store.eligible} SELECT DISTINCT product,source FROM eligible_versions`, [member.sub])).filter((item) => item.product === store.PAID_GUIDE);
   assert.deepEqual(await access(), []);
   assert.deepEqual(await payments.syncSubscription(stripe, false, 'sub_test'), { id: row.id, status: 'active' });
+  // A membership benefit never unlocks a publication that is still a draft.
+  const [{ status: previous }] = await store.query('SELECT status FROM education_products WHERE slug=$1', [store.PAID_GUIDE]);
+  await store.query(`UPDATE education_products SET status='draft' WHERE slug=$1`, [store.PAID_GUIDE]);
+  assert.deepEqual(await access(), []);
+  await store.query(`UPDATE education_products SET status='published' WHERE slug=$1`, [store.PAID_GUIDE]);
   assert.deepEqual(await access(), [{ product: store.PAID_GUIDE, source: 'membership' }]);
   // A live-mode event can never update a sandbox record.
   assert.equal(await payments.syncSubscription(stripe, true, 'sub_test'), false);
@@ -106,6 +111,7 @@ test('an active subscription unlocks included content and cancellation withdraws
   const status = await (await call(membership, member, '/api/membership/status', undefined, preview)).json();
   assert.equal(status.subscription.status, 'canceled');
   assert.deepEqual(status.included, []);
+  await store.query('UPDATE education_products SET status=$2 WHERE slug=$1', [store.PAID_GUIDE, previous]);
 });
 
 test('invoices are recorded once with their refunds', async () => {

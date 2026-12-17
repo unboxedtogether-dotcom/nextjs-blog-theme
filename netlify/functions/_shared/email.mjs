@@ -73,7 +73,7 @@ const reminderFooter = (reason) => `You are receiving this because ${reason}. <a
 // Bumped whenever a template's wording changes, and stored with each email.
 export const templateVersions = {
   interest_confirmation: 'v1', member_welcome: 'v1', welcome_reminder: 'v2', checkin_reminder: 'v2', baseline_reminder: 'v1', friend_referral: 'v3',
-  food_network_admin_notice: 'v1', supplier_application_received: 'v1', challenge_reminder: 'v1',
+  food_network_admin_notice: 'v1', supplier_application_received: 'v1', challenge_reminder: 'v2',
 };
 
 function educationMessage({ title, amount, refunded, currency, reference, terms, test, immediate, cancellation }, refund = false) {
@@ -251,7 +251,7 @@ const templates = {
           `You have reached Day ${day} of the 30-Day Barcode Challenge. Your ${escapeHtml(label.toLowerCase())} is open whenever you have a few minutes.`,
           'Missed a day, or not noticed anything yet? That is completely fine — every answer is useful, and there is no wrong way to do this.',
         ],
-        button: { href: link, label: 'Open My Barcode Challenge' },
+        button: { href: link, label: 'Open My Barcode' },
         footer: reminderFooter('you asked for Barcode Challenge check-in reminders'),
       }),
       text: `Hi ${firstName || 'there'},\n\nYou have reached Day ${day} of the 30-Day Barcode Challenge. Your ${label.toLowerCase()} is open: ${link}\n\nTurn reminders off: ${preferencesUrl()}\n\nLee\nUnboxed Together`,

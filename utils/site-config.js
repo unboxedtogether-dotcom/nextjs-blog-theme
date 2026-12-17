@@ -1,4 +1,5 @@
 // Site Configuration - Edit this file to update content across the site
+import { CAMPAIGN } from './barcode-challenge/campaign.mjs';
 export const siteConfig = {
   // Company Info
   companyName: 'Unboxed.Together Ltd',
@@ -114,8 +115,8 @@ export const siteConfig = {
       description: 'Search approved local farms, farm shops, butchers, bakeries, dairies and growers near you. Find your food, know its source and support your community.',
     },
     barcodeChallenge: {
-      title: 'The 30-Day Barcode Challenge: Understand Your Food | Unboxed Together',
-      description: 'A free 30-day challenge to understand food ingredients, labels, additives and gut health, find local food suppliers and notice how different food choices make you feel.',
+      title: `The 30-Day Barcode Challenge — Starts ${CAMPAIGN.launchShort} | Unboxed Together`,
+      description: `Starts ${CAMPAIGN.launchLabel}. Register free for the 30-day challenge to understand food ingredients, labels, additives and gut health, find local food suppliers and notice how different food choices make you feel.`,
     },
   },
 

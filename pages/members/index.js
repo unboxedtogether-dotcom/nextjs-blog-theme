@@ -6,7 +6,7 @@ import Dashboard from '../../components/members/Dashboard';
 import { useMemberData } from '../../utils/use-member-data';
 import BrandLoader from '../../components/BrandLoader';
 
-const seo = <SEO title="My dashboard | Unboxed Together" description="Your private Unboxed Together member dashboard." path="/members" />;
+const seo = <SEO title="My dashboard | Unboxed Together" description="Your private Unboxed Together member dashboard." path="/members" noindex />;
 
 export default function Members() {
   const router = useRouter();

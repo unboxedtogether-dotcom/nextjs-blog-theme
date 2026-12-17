@@ -4,17 +4,15 @@ import Layout from '../Layout';
 import MemberAvatar from './MemberAvatar';
 import ProfileEditor, { AvatarControls } from './ProfileEditor';
 import WelcomeFormCard from './WelcomeFormCard';
-import ProgressComingSoon from './ProgressComingSoon';
 import ProgressCard from './ProgressCard';
-import SubscriptionCard from './SubscriptionCard';
 import ContactForm from './ContactForm';
 import InterestLinkCard from './InterestLinkCard';
-import CommunityComingSoon from './CommunityComingSoon';
 import { BrandImage } from '../BrandLogo';
 import { memberTypes } from '../../utils/member-types.mjs';
+import { CAMPAIGN } from '../../utils/barcode-challenge/campaign.mjs';
 import { dateLabel,useEducation } from '../education/Publications';
 
-const sectionLinks = [['#my-profile', 'My profile'], ['#my-welcome-form', 'Welcome form'], ['#my-progress', 'Progress'], ['#my-community', 'Community'], ['#my-subscription', 'Subscription'], ['#contact', 'Contact us']];
+const sectionLinks = [['#my-profile', 'My profile'], ['#my-welcome-form', 'Welcome form'], ['#contact', 'Help & contact']];
 
 function ProfileSummary({ profile, about, onEdit }) {
   const empty = !profile.bio && !about.interests && !about.reasons.length;
@@ -55,21 +53,19 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
           </div>
         </header>
         <nav className="dashboard-nav" aria-label="Dashboard sections">
+          <Link href="/members/profile">My Account</Link>
           <Link href="/members/library">My Library</Link>
-          <Link href="/members/purchases">My Purchases</Link>
-          {sectionLinks.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
-          <Link href="/members/barcode-challenge">My Barcode Challenge</Link>
-          <Link href="/members/progress">My progress</Link>
+          <Link href="/members/barcode-challenge">My Barcode</Link>
+          <Link href="/members/progress">My Progress</Link>
           <Link href="/members/forms">My forms &amp; assessments</Link>
           <Link href="/members/refer-a-friend">Refer a friend</Link>
-          <Link href="/members/profile">Account settings</Link>
-          {initial.isAdmin && <Link href="/members/admin">Admin / Team area</Link>}
+          {sectionLinks.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
         </nav>
 
         <div className="dashboard-layout">
           <section className="dashboard-card" aria-labelledby="dashboard-library"><span>My overview</span><h2 id="dashboard-library">Recently added to My Library</h2>
-            {resources?.items?.length ? <ul>{resources.items.slice(0,3).map((item) => <li key={item.slug}><Link href={item.online?`/members/reader/${item.slug}?version=${item.list[0].version_id}`:'/members/library'}>{item.title}</Link> · {dateLabel(item.list[0].date_added)}</li>)}</ul> : <p>Find guides and practical resources in Education &amp; Guides.</p>}
-            <div className="edu-actions"><Link href="/members/library">Open My Library →</Link><Link href="/education">Browse the catalogue →</Link></div>
+            {resources?.items?.length ? <ul>{resources.items.slice(0,3).map((item) => <li key={item.slug}><Link href={item.online?`/members/reader/${item.slug}?version=${item.list[0].version_id}`:'/members/library'}>{item.title}</Link> · {dateLabel(item.list[0].date_added)}</li>)}</ul> : <p>Find guides and practical resources in Library.</p>}
+            <div className="edu-actions"><Link href="/members/library">Open My Library →</Link><Link href="/education">Browse the Library →</Link></div>
           </section>
           <section className="dashboard-card my-profile-card" id="my-profile" aria-labelledby="my-profile-heading">
             <span>My profile</span>
@@ -83,18 +79,20 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
           </section>
 
           <Link className="dashboard-card dashboard-card-primary" href="/members/barcode-challenge">
-            <span>My Barcode Challenge</span>
+            <span>My Barcode</span>
             <h2>The 30-Day Barcode Challenge</h2>
-            {challengeStatus && <p><strong>{challengeStatus}</strong>{challenge.participant.startDate && ` · Start ${dateLabel(challenge.participant.startDate)}`}</p>}
-            <p>Join for free, get the Barcode Challenge Free Information Guide, choose your start date and follow your 30 days.</p>
-            <strong>Open My Barcode Challenge →</strong>
+            {challengeStatus && challengeStatus !== 'Withdrawn' ? <>
+              <p><strong>✓ {challengeStatus}</strong>{challenge.participant.startDate && ` · Start ${dateLabel(challenge.participant.startDate)}`}</p>
+              <p>{challenge.participant.startDate ? 'Your guide, calendar and check-ins are ready in My Barcode.' : `We start together on ${CAMPAIGN.launchLabel}. Confirm your start date in My Barcode.`}</p>
+              <strong>Open My Barcode →</strong>
+            </> : <>
+              <p>Starts {CAMPAIGN.launchLabel}. Join for free, get the Barcode Challenge Free Information Guide and start with everyone — or choose your own date.</p>
+              <strong>{challengeStatus === 'Withdrawn' ? 'Rejoin the challenge →' : 'Register for the challenge →'}</strong>
+            </>}
           </Link>
 
           <div id="my-welcome-form"><WelcomeFormCard questionnaire={initial.questionnaire} /></div>
-          <div id="my-subscription"><SubscriptionCard profile={profile} /></div>
           <div id="my-progress"><ProgressCard progress={initial.progress} /></div>
-          <div id="my-community"><CommunityComingSoon /></div>
-          <ProgressComingSoon />
 
           <Link className="dashboard-card dashboard-card-primary additive-shortcut" href="/additives">
             <span>Additive search</span>
@@ -115,10 +113,10 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
           </Link>
 
           <Link className="dashboard-card account-shortcut" href="/members/profile">
-            <span>Account settings</span>
-            <h2>Preferences and privacy</h2>
-            <p>Communication choices, privacy, password, sign out and account deletion.</p>
-            <strong>Open account settings →</strong>
+            <span>My Account</span>
+            <h2>Membership, billing and settings</h2>
+            <p>Your membership, payments, communication choices, privacy, password and account deletion.</p>
+            <strong>Open My Account →</strong>
           </Link>
 
           {initial.isAdmin && (

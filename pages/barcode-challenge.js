@@ -21,6 +21,8 @@ import {
 import { CONTENT_META } from '../utils/barcode-challenge/references.mjs';
 import { milestones } from '../utils/barcode-challenge/schedule.mjs';
 import { challengeLoginHref, rememberChallengeIntent } from '../utils/barcode-challenge/intent';
+import { CAMPAIGN, campaignEndLabel, campaignPhase, countdownLabel } from '../utils/barcode-challenge/campaign.mjs';
+import { dateFor, useClientToday } from '../utils/barcode-challenge/use-campaign';
 
 const quickNav = [
   ['challenge', 'The Challenge'],
@@ -41,7 +43,7 @@ const pillars = [
   ['heart', 'Understand yourself', 'Notice how you feel over 30 days.'],
 ];
 
-const reassurances = ['Joining is free', 'No purchase necessary', 'Start whenever you are ready', 'No specialist cooking skills', 'Adapts to your budget and dietary needs', 'Awareness, not perfection'];
+const reassurances = ['Joining is free', 'No purchase necessary', `We start together on ${CAMPAIGN.launchShort}`, 'No specialist cooking skills', 'Adapts to your budget and dietary needs', 'Awareness, not perfection'];
 
 const reviewDate = new Date(`${CONTENT_META.preparedOn}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -65,6 +67,25 @@ function QuickNav() {
         ))}
       </ol>
     </nav>
+  );
+}
+
+// The shared January start. The countdown is worked out in the browser after
+// load so it is never a stale build-time number.
+function LaunchDate() {
+  const { data, user } = useChallenge();
+  const today = useClientToday();
+  const now = today ? dateFor(today) : null;
+  const phase = now ? campaignPhase(now) : 'upcoming';
+  const registered = Boolean(user && data?.enrolled && data.participant?.status !== 'withdrawn');
+  if (phase === 'ended') return null;
+  return (
+    <div className="bc-launch" role="note">
+      <p className="bc-launch__kicker">{phase === 'live' ? 'Happening now' : 'January 2027 · register in advance'}</p>
+      <p className="bc-launch__date"><time dateTime={CAMPAIGN.launchDate}>{CAMPAIGN.launchLabel}</time></p>
+      <p className="bc-launch__detail">{phase === 'live' ? `The shared 30 days run until ${campaignEndLabel}. You can still join and start today.` : `${CAMPAIGN.timeNote} Register now so your guide and member area are ready on day one. Prefer another date? You can choose your own start.`}</p>
+      {now && <p className="bc-launch__count">{registered ? (phase === 'live' ? '✓ You’re taking part' : `✓ You’re registered · ${countdownLabel(now)}`) : countdownLabel(now)}</p>}
+    </div>
   );
 }
 
@@ -159,6 +180,7 @@ function Stories() {
 export default function BarcodeChallenge({ trishaPhoto }) {
   const jsonLd = [
     { '@context': 'https://schema.org', '@type': 'WebPage', name: 'The 30-Day Barcode Challenge', description: siteConfig.seo.barcodeChallenge.description, url: `https://${siteConfig.domain}/barcode-challenge`, publisher: { '@type': 'Organization', name: siteConfig.siteName, url: `https://${siteConfig.domain}` }, dateModified: CONTENT_META.preparedOn },
+    { '@context': 'https://schema.org', '@type': 'Event', name: `${CAMPAIGN.name} — January 2027`, description: siteConfig.seo.barcodeChallenge.description, startDate: CAMPAIGN.launchDate, endDate: CAMPAIGN.endDate, eventAttendanceMode: 'https://schema.org/OnlineEventAttendanceMode', eventStatus: 'https://schema.org/EventScheduled', isAccessibleForFree: true, location: { '@type': 'VirtualLocation', url: `https://${siteConfig.domain}/barcode-challenge` }, organizer: { '@type': 'Organization', name: siteConfig.siteName, url: `https://${siteConfig.domain}` }, image: `https://${siteConfig.domain}/images/barcode-challenge/share-card.jpg`, offers: { '@type': 'Offer', price: 0, priceCurrency: 'GBP', availability: 'https://schema.org/InStock', url: `https://${siteConfig.domain}/barcode-challenge` } },
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })) },
   ];
   return (
@@ -173,6 +195,7 @@ export default function BarcodeChallenge({ trishaPhoto }) {
                 <h1 id="bc-title">The 30-Day Barcode Challenge</h1>
                 <p className="bc-hero__sub">Understand your food. Understand yourself.</p>
                 <p className="bc-hero__banner">Could a different food shop change how you feel?</p>
+                <LaunchDate />
                 <p className="bc-hero__text">For 30 days, explore a different approach to food. Learn what your body needs, understand the ingredients you consume, discover where your food comes from and start noticing the relationship between what you eat and how you feel.</p>
                 <p className="bc-hero__text">This isn’t another restrictive diet, calorie-counting programme or quick fix. It is an opportunity to understand your own body and make better-informed decisions about the food you buy.</p>
                 <HeroActions />
@@ -212,7 +235,7 @@ export default function BarcodeChallenge({ trishaPhoto }) {
                 <ol className="bc-steps">{challengeSteps.map((step, index) => <li key={step.title}><span className="bc-steps__num">{index + 1}</span><h4>{step.title}</h4><p>{step.body}</p></li>)}</ol>
                 <p className="bc-message">Try it with us. Tell us how you feel after 30 days. Will you want to go back?</p>
                 <div id="join" className="bc-join" tabIndex={-1}><JoinPanel /></div>
-                <p className="bc-small">The challenge and its Free Information Guide are free. The separate Complete Guide is optional. <Link href="/education">Explore Education &amp; Guides</Link>.</p>
+                <p className="bc-small">The challenge and its Free Information Guide are free. The separate Complete Guide is optional. <Link href="/education">Explore the Library</Link>.</p>
               </section>
 
               {/* 2. What your body needs */}
@@ -306,7 +329,7 @@ export default function BarcodeChallenge({ trishaPhoto }) {
                   <ul>{storageRules.map((rule) => <li key={rule}>{rule}</li>)}</ul>
                   <References keys={['chilling', 'dates']} label="Food Standards Agency guidance" />
                 </div>
-                <p className="bc-small">Participants can print a shopping checklist from <Link href="/members/barcode-challenge">My Barcode Challenge</Link>.</p>
+                <p className="bc-small">Participants can print a shopping checklist from <Link href="/members/barcode-challenge">My Barcode</Link>.</p>
                 <h3 className="bc-h2" id="swaps">The Unboxed food swap library</h3>
                 <p>Simple alternatives to some heavily processed convenience products. Not every product in a category is a poor choice — compare labels, and choose what works for your budget and routine.</p>
                 <div className="bc-card-grid">
@@ -345,11 +368,11 @@ export default function BarcodeChallenge({ trishaPhoto }) {
 
               {/* 8. Journey */}
               <section className="bc-section" aria-labelledby="journey">
-                <SectionHeading id="journey" kicker="8 · Understand yourself" title="Your 30-day journey" intro="Choose your own start date. Your member area shows your day, your calendar and short check-ins along the way. Every check-in is optional." />
+                <SectionHeading id="journey" kicker="8 · Understand yourself" title="Your 30-day journey" intro={`We start together on ${CAMPAIGN.launchLabel}, or you can choose your own start date. Your member area shows`+ ' your day, your calendar and short check-ins along the way. Every check-in is optional.'} />
                 <ol className="bc-milestones">{milestones.map((item) => <li key={item.key}><span className="bc-milestones__dot" aria-hidden="true" /><strong>{item.label}</strong><span>{item.detail}</span></li>)}</ol>
                 <div className="bc-two">
                   <div className="bc-callout is-soft">
-                    <h3>In My Barcode Challenge you get</h3>
+                    <h3>In My Barcode you get</h3>
                     <ul className="bc-ticks">{['Your status, day and days remaining', 'A visual 30-day calendar', 'Download, view and print your guide', 'A printable shopping checklist', 'Weekly check-in links and your progress charts', 'Your Day 30 summary and an optional certificate'].map((item) => <li key={item}><Icon name="check" size={18} />{item}</li>)}</ul>
                   </div>
                   <div className="bc-callout is-soft">

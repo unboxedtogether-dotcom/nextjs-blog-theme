@@ -10,6 +10,7 @@ import JoinOrDashboard from '../components/membership/JoinOrDashboard';
 import { founderProfiles, lee, trisha, trishaPhotos } from '../utils/contributors';
 import { resolvePhotos } from '../utils/public-image';
 import { siteConfig } from '../utils/site-config';
+import { CAMPAIGN } from '../utils/barcode-challenge/campaign.mjs';
 
 const icons = {
   database: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2M8.5 11h5M11 8.5v5" /></>,
@@ -27,16 +28,16 @@ function Icon({ name }) {
 // Section B. Status labels reflect what actually works on the site today.
 const explore = [
   {
+    icon: 'barcode', status: `Starts ${CAMPAIGN.launchLabel}`, live: true,
+    title: 'The 30-Day Barcode Challenge',
+    text: `Our January campaign. Register free now, get the Barcode Challenge Free Information Guide and start together on ${CAMPAIGN.launchLabel}.`,
+    href: '/barcode-challenge', cta: 'Register for the challenge',
+  },
+  {
     icon: 'database', status: 'Available now', live: true,
     title: 'The Food Database',
     text: 'Explore ingredients, additives and E numbers through our growing educational library. Free to search, no account needed.',
     href: '/additives', cta: 'Explore the database',
-  },
-  {
-    icon: 'barcode', status: 'Available now', live: true,
-    title: 'The 30-Day Barcode Challenge',
-    text: 'Join for free, get the Barcode Challenge Free Information Guide and learn to recognise what’s in everyday food.',
-    href: '/barcode-challenge', cta: 'Discover the challenge',
   },
   {
     icon: 'tracking', status: 'Available to members', live: true,

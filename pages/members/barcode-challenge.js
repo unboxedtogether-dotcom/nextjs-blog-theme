@@ -12,6 +12,7 @@ import { shoppingChecklist } from '../../utils/barcode-challenge/content-food.mj
 import {
   CHALLENGE_DAYS, MAX_START_AHEAD_DAYS, MAX_START_BEHIND_DAYS, addDays, encouragement, finalAssessment, finalAssessmentText, intentionQuestions,
 } from '../../utils/barcode-challenge/schedule.mjs';
+import { CAMPAIGN, suggestedStartDate } from '../../utils/barcode-challenge/campaign.mjs';
 
 const longDate = (value) => (value ? new Date(`${value}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '—');
 const shortDate = (value) => new Date(`${value}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -41,7 +42,9 @@ function Feedback({ status }) {
 
 function StartDate({ data }) {
   const [status, run] = useAction();
-  const [value, setValue] = useState(data.participant.startDate || data.today);
+  const [value, setValue] = useState(data.participant.startDate || suggestedStartDate(data.today));
+  const beforeLaunch = data.today < CAMPAIGN.launchDate;
+  const onLaunch = data.participant.startDate === CAMPAIGN.launchDate;
   const locked = data.summary.status === 'completed';
   if (locked) return null;
   return (
@@ -53,6 +56,8 @@ function StartDate({ data }) {
         <button className="member-button" type="submit" disabled={status.busy === 'start_date'}>{status.busy ? 'Saving…' : data.participant.startDate ? 'Update' : 'Set start date'}</button>
         {!data.participant.startDate && <button className="member-button secondary" type="button" onClick={() => { setValue(data.today); run('start_date', { startDate: data.today }, 'You start today. Good luck!'); }}>Start today</button>}
       </div>
+      {beforeLaunch && !onLaunch && <p className="field-help"><button className="text-button inline" type="button" disabled={Boolean(status.busy)} onClick={() => { setValue(CAMPAIGN.launchDate); run('start_date', { startDate: CAMPAIGN.launchDate }, `You start with everyone on ${CAMPAIGN.launchLabel}.`); }}>Start with everyone on {CAMPAIGN.launchLabel}</button> — the official January start.</p>}
+      {onLaunch && <p className="field-help">✓ You are starting with everyone on {CAMPAIGN.launchLabel}. {CAMPAIGN.timeNote}</p>}
       <Feedback status={status} />
     </form>
   );
@@ -250,7 +255,7 @@ function ChallengeDashboard() {
     return (
       <section className="profile-panel">
         <h2>{withdrawn ? 'You withdrew from the challenge' : 'You have not joined the challenge yet'}</h2>
-        <p>{withdrawn ? 'Your earlier records are kept. Rejoin whenever you like.' : 'Joining is free and unlocks the printable guide. You choose when to start.'}</p>
+        <p>{withdrawn ? 'Your earlier records are kept. Rejoin whenever you like.' : `Joining is free and unlocks the printable guide. We start together on ${CAMPAIGN.launchLabel}, or you can choose your own date.`}</p>
         <Feedback status={status} />
         <div className="button-row">
           <button className="member-button" type="button" disabled={Boolean(status.busy)} onClick={() => run('enrol', {}, 'Welcome to the challenge!')}>{withdrawn ? 'Rejoin the challenge' : 'Join the free challenge'}</button>
@@ -266,7 +271,7 @@ function ChallengeDashboard() {
     <div className="bc-member">
       <section className="bc-member__status dashboard-card" aria-labelledby="status-heading">
         <p className="bc-kicker">{summary.statusLabel}</p>
-        <h2 id="status-heading">{summary.status === 'active' ? `Day ${summary.day} of ${CHALLENGE_DAYS}` : summary.status === 'completed' ? 'Challenge completed' : summary.status === 'scheduled' ? `Starting ${longDate(summary.startDate)}` : 'Ready when you are'}</h2>
+        <h2 id="status-heading">{summary.status === 'active' ? `Day ${summary.day} of ${CHALLENGE_DAYS}` : summary.status === 'completed' ? 'Challenge completed' : summary.status === 'scheduled' ? `Starting ${longDate(summary.startDate)}` : 'Registered — choose your start date'}</h2>
         <div className="bc-progress" role="progressbar" aria-label="Challenge progress" aria-valuemin={0} aria-valuemax={CHALLENGE_DAYS} aria-valuenow={summary.day} aria-valuetext={`Day ${summary.day} of ${CHALLENGE_DAYS}`}>
           <span style={{ width: `${summary.percent}%` }} />
         </div>
@@ -276,7 +281,7 @@ function ChallengeDashboard() {
           <div><dt>Days remaining</dt><dd>{summary.startDate ? summary.daysRemaining : '—'}</dd></div>
           <div><dt>Completion date</dt><dd>{longDate(summary.completionDate)}</dd></div>
         </dl>
-        <p className="bc-encourage">{encouragement(summary)}</p>
+        <p className="bc-encourage">{summary.status === 'registered' && data.today < CAMPAIGN.launchDate ? `We start together on ${CAMPAIGN.launchLabel}. Confirm that date below, or pick another day that suits your week.` : encouragement(summary)}</p>
         <StartDate data={data} />
       </section>
 
@@ -305,6 +310,7 @@ function ChallengeDashboard() {
           <li><Link href="/barcode-challenge#recipes"><Icon name="leaf" size={20} /> Recipes and Sunday prep</Link></li>
           <li><Link href="/local-food-network"><Icon name="map" size={20} /> Find local food suppliers</Link></li>
           <li><Link href="/barcode-challenge#labels"><Icon name="label" size={20} /> How to read a label</Link></li>
+          <li><Link href="/members/library"><Icon name="book" size={20} /> Your guides in My Library</Link></li>
           <li><Link href="/members#contact"><Icon name="people" size={20} /> Ask Lee and Trisha</Link></li>
           <li><Link href="/community"><Icon name="heart" size={20} /> Community</Link></li>
         </ul>
@@ -380,12 +386,12 @@ export default function MyBarcodeChallenge() {
   const { loading, error } = useMemberData('/api/member?summary=1');
   return (
     <Layout>
-      <SEO title="My Barcode Challenge | Unboxed Together" description="Your private 30-Day Barcode Challenge dashboard." path="/members/barcode-challenge" noindex />
+      <SEO title="My Barcode | Unboxed Together" description="Your private 30-Day Barcode Challenge dashboard." path="/members/barcode-challenge" noindex />
       <div className="member-page">
         <header className="member-hero compact">
           <p className="member-kicker">Your member space</p>
-          <h1>My Barcode Challenge</h1>
-          <p>Understand your food. Understand yourself. <Link href="/members">← Back to my dashboard</Link></p>
+          <h1>My Barcode</h1>
+          <p>Your 30-Day Barcode Challenge: registration, start date, guide, check-ins and progress. <Link href="/members">← Back to my dashboard</Link></p>
         </header>
         {error ? <p className="onboarding-error" role="alert">{error}</p> : loading ? <BrandLoader label="Checking your membership…" /> : <ChallengeProvider><ChallengeDashboard /></ChallengeProvider>}
       </div>

@@ -19,7 +19,7 @@ export default function Onboarding() {
   if (error || loading || !data) {
     return (
       <main className="onboarding-page" id="main-content">
-        <SEO title={pageTitle} description={pageDescription} path="/onboarding" />
+        <SEO title={pageTitle} description={pageDescription} path="/onboarding" noindex />
         {error ? <p className="onboarding-error" role="alert">{error}</p> : <BrandLoader label="Loading your questionnaire…" />}
       </main>
     );
@@ -98,7 +98,7 @@ function QuestionnaireForm({ initial }) {
 
   return (
     <main className="onboarding-page" id="main-content">
-      <SEO title={pageTitle} description={pageDescription} path="/onboarding" />
+      <SEO title={pageTitle} description={pageDescription} path="/onboarding" noindex />
       <header className="onboarding-header"><BrandLogo /><span>Welcome questionnaire</span></header>
       <nav className="wq-steps" aria-label="Questionnaire pages">
         {questionnaireSections.map((item, index) => (

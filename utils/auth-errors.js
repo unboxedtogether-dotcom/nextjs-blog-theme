@@ -26,7 +26,10 @@ export function safeReturnPath(value, fallback = '/members') {
   try {
     const base = 'https://unboxedtogether.invalid';
     const url = new URL(value, base);
-    return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : fallback;
+    if (url.origin !== base) return fallback;
+    // Never return to a sign-in step itself, which would loop.
+    if (/^\/(login|signup|forgot-password|reset-password|auth)(\/|$)/.test(url.pathname)) return fallback;
+    return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return fallback;
   }
