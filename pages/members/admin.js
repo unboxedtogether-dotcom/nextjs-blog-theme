@@ -19,12 +19,13 @@ import AdminReferrals from '../../components/members/AdminReferrals';
 import AdminFoodLibrary from '../../components/members/AdminFoodLibrary';
 import AdminBarcodeChallenge from '../../components/members/AdminBarcodeChallenge';
 import AdminFoodNetwork from '../../components/members/AdminFoodNetwork';
-import { AdminEducation,AdminEducationSales } from '../../components/education/AdminEducation';
+import { AdminEducation,AdminEducationSales,AdminSubscriptions } from '../../components/education/AdminEducation';
 
 const tabs = [
   ['overview', 'Overview'],
   ['education', 'Products & Education'],
   ['sales', 'Orders & Sales'],
+  ['subscriptions', 'Subscriptions'],
   ['members', 'Members'],
   ['emails', 'Emails & reminders'],
   ['referrals', 'Referrals'],
@@ -123,6 +124,7 @@ export default function AdminQuestionnaires() {
         {tab === 'food_network' && !error && <AdminFoodNetwork />}
         {tab === 'education' && data && <AdminEducation />}
         {tab === 'sales' && data && <AdminEducationSales />}
+        {tab === 'subscriptions' && data && <AdminSubscriptions />}
         {error && <p className="onboarding-error" role="alert">{error}</p>}
         {loading && !error && <BrandLoader label="Checking your team access…" />}
         {tab === 'questionnaires' && data && (selected ? <MemberDetail id={selected} onClose={() => setSelected('')} /> : (

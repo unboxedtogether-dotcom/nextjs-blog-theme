@@ -22,6 +22,8 @@ export default function Publication() {
   const payment=router.query.payment;
   const {data,error}=useEducation(slug && !loading?`/api/education/catalogue/${slug}?viewer=${user?'member':'guest'}&poll=${poll}`:null);
   const product=data?.products?.[0];
+  const {data:membership}=useEducation(product?.price_type==='paid'?'/api/membership/plans':null);
+  const plan=membership?.checkout && membership.plans?.find((item) => item.payment_configured && item.includes.some((included) => included.slug===slug));
   const owned=Boolean(product?.access?.length);
   const processing=payment==='processing';
   useEffect(() => {
@@ -57,6 +59,7 @@ export default function Publication() {
               {product.price_type==='paid' && data.live && <><label className="edu-checkbox"><input type="checkbox" checked={immediate} onChange={(event) => setImmediate(event.target.checked)} /> I expressly request access to the digital content as soon as payment is confirmed.</label><label className="edu-checkbox"><input type="checkbox" checked={cancellation} onChange={(event) => setCancellation(event.target.checked)} /> I acknowledge that I lose my right to cancel once supply of the digital content begins. My statutory rights for faulty or misdescribed content are unaffected.</label></>}
               <button type="button" className="edu-button" onClick={acquire} disabled={busy || (product.price_type==='paid' && (!checked || (data.live && (!immediate || !cancellation))))}>{busy?'Please wait…':product.price_type==='free'?'Get free guide':'Buy now'}</button>
             </> : <div className="edu-actions"><Link className="edu-button" href={loginHref(path)}>Log in to continue</Link><Link href={joinHref(path)}>Join for free</Link></div> : !processing && <p>Coming soon — not currently available to purchase.</p>}
+            {!owned && plan && <p>Or get it included with <Link href="/membership">{plan.name}</Link> for {priceLabel(plan.amount,plan.currency)} per {plan.billing_interval==='year'?'year':'month'}.</p>}
             {notice && <p role="alert">{notice}</p>}
           </section>
         </div></div>}

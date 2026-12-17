@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { ensureFreshSession } from '../../utils/session';
 
 export const completeGuide = '30-day-barcode-challenge-complete-guide';
 export const freeGuide = 'barcode-free-information-guide';
@@ -9,7 +10,11 @@ export const priceLabel=(amount,currency) => amount ? new Intl.NumberFormat('en-
 export const dateLabel=(date) => date ? new Intl.DateTimeFormat('en-GB',{dateStyle:'medium'}).format(new Date(date)) : '—';
 
 export async function educationRequest(path, body, signal) {
-  const response=await fetch(path,{signal,...(body===undefined?{}:{method:'POST',...(body instanceof FormData ? {body} : {headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})})});
+  const send=() => fetch(path,{signal,...(body===undefined?{}:{method:'POST',...(body instanceof FormData ? {body} : {headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})})});
+  await ensureFreshSession().catch(() => false);
+  let response=await send();
+  // An expired session is renewed once and the request retried.
+  if (response.status===401 && await ensureFreshSession().catch(() => false)) response=await send();
   const data=await response.json();
   if (!response.ok) throw new Error(data.error || 'This request could not be completed.');
   return data;

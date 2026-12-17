@@ -2,7 +2,9 @@ import Stripe from 'stripe';
 import { audit, canCheckout, eligible, grant, liveCheckoutEnabled, publicProduct, query, transaction, uuid } from './education.mjs';
 import { deliverQueuedEmails } from './email.mjs';
 
-export const events = new Set(['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed','checkout.session.expired','charge.refunded','charge.dispute.created','charge.dispute.updated','charge.dispute.closed']);
+import { membershipEvents } from './membership-payment.mjs';
+
+export const events = new Set(['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed','checkout.session.expired','charge.refunded','charge.dispute.created','charge.dispute.updated','charge.dispute.closed',...membershipEvents]);
 export const stripeClient = () => new Stripe(process.env.STRIPE_SECRET_KEY, { maxNetworkRetries: 1, timeout: 8000 });
 
 export async function verifyPrice(stripe, product, item, amount, currency, live) {
@@ -11,6 +13,9 @@ export async function verifyPrice(stripe, product, item, amount, currency, live)
   return price;
 }
 
+// Digital Books - downloaded - non subscription - with limited rights.
+export const GUIDE_TAX_CODE = 'txcd_10302001';
+
 export async function prepareGuideSandboxPrice(stripe, title) {
   const productId = 'prod_unboxed_barcode_complete_guide';
   let product;
@@ -18,9 +23,11 @@ export async function prepareGuideSandboxPrice(stripe, title) {
     product = await stripe.products.retrieve(productId);
   } catch (error) {
     if (error.code !== 'resource_missing') throw error;
-    product = await stripe.products.create({ id: productId, name: title, default_price_data: { unit_amount: 499, currency: 'gbp' } },
+    product = await stripe.products.create({ id: productId, name: title, tax_code: GUIDE_TAX_CODE, default_price_data: { unit_amount: 499, currency: 'gbp' } },
       { idempotencyKey: 'unboxed-barcode-complete-guide-gbp-499-v1' });
   }
+  // Stripe Managed Payments refuses checkout for products without a tax code.
+  if (!product.tax_code) product = await stripe.products.update(productId, { tax_code: GUIDE_TAX_CODE });
   const priceId = typeof product.default_price === 'string' ? product.default_price : product.default_price?.id;
   if (product.livemode !== false || !priceId) throw new Error('The sandbox guide product has no usable default price.');
   await verifyPrice(stripe, productId, priceId, 499, 'gbp', false);
@@ -63,10 +70,17 @@ export async function checkout(user, slug, origin, assetReady, consent, context)
     if (Date.now()-new Date(order.created_at).getTime() > 23*60*60*1000) return { error:'This checkout needs a review. Please contact support.',status:409 };
     await verifyPrice(stripe,order.stripe_product,order.stripe_price,order.amount,order.currency,live);
     const destination = `/education/${slug}`;
-    session = await stripe.checkout.sessions.create({ mode:'payment',customer_email:user.email || undefined,
-      line_items:[{price:order.stripe_price,quantity:1}], client_reference_id:order.id, metadata:{education_order:order.id},
-      payment_intent_data:{metadata:{education_order:order.id}}, success_url:`${origin}${destination}?payment=processing`,cancel_url:`${origin}${destination}?payment=cancelled`,
-    },{ idempotencyKey:`education-${order.id}` });
+    try {
+      session = await stripe.checkout.sessions.create({ mode:'payment',customer_email:user.email || undefined,
+        line_items:[{price:order.stripe_price,quantity:1}], client_reference_id:order.id, metadata:{education_order:order.id},
+        payment_intent_data:{metadata:{education_order:order.id}}, success_url:`${origin}${destination}?payment=processing`,cancel_url:`${origin}${destination}?payment=cancelled`,
+      },{ idempotencyKey:`education-${order.id}-v2` });
+    } catch (error) {
+      // Stripe replays a refused request for the same key, so a refused
+      // order is closed and the next attempt starts a fresh one.
+      if (error?.type === 'StripeInvalidRequestError') await query(`UPDATE education_orders SET state='failed',updated_at=now() WHERE id=$1 AND state='pending' AND checkout_session IS NULL`,[order.id]);
+      throw error;
+    }
     await query(`UPDATE education_orders SET checkout_session=$2,updated_at=now() WHERE id=$1 AND (checkout_session IS NULL OR checkout_session=$2)`,[order.id,session.id]);
   }
   return session.url ? { url:session.url } : { pending:true };
@@ -79,6 +93,20 @@ async function enqueue(execute, order, kind, email) {
     SELECT $1,$2,id,$3,$4,'system' FROM profiles WHERE id=$5 ON CONFLICT DO NOTHING RETURNING id`,[kind,email,JSON.stringify(payload),`${kind}:${order.id}`,order.user_id]);
   if (message) await execute(`INSERT INTO email_events(outbox_id,event_type,actor) VALUES($1,'queued','system')`,[message.id]);
   return message?.id;
+}
+
+// Full refund of a one-off order from the team area. The webhook and the
+// reconcile below both withdraw access for that order once Stripe confirms it.
+export async function refundOrder(context,orderId,actor) {
+  if (!canCheckout(context) || !uuid(orderId)) return false;
+  const live = liveCheckoutEnabled(context);
+  const [order] = await query(`SELECT id,payment_intent,checkout_session,refunded,state FROM education_orders WHERE id=$1 AND livemode=$2`,[orderId,live]);
+  if (!order?.payment_intent || !['paid','partially_refunded'].includes(order.state)) return false;
+  const stripe = stripeClient();
+  await stripe.refunds.create({payment_intent:order.payment_intent,metadata:{education_order:order.id}},{idempotencyKey:`education-refund-${order.id}`});
+  await audit(query,actor,'order_refunded',order.id);
+  await reconcileVerifiedPayment(stripe,live,order.id,order.checkout_session,null,actor);
+  return true;
 }
 
 export async function reconcile(context,orderId, sessionId, event = null, actor = null) {

@@ -18,6 +18,13 @@ export default function Login() {
   const productDestination=educationReturnPath(destination);
 
   useEffect(() => { if (!loading && user) router.replace(destination); }, [loading, user, destination, router]);
+  // Browsers block sign-in cookies when the site is shown inside another
+  // site's frame (such as an embedded preview), so signing in there loops.
+  const [embedded, setEmbedded] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => { try { setEmbedded(window.self !== window.top); } catch { setEmbedded(true); } }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -53,6 +60,7 @@ export default function Login() {
     <>
       <SEO title="Log in | Unboxed Together" description="Log in to your Unboxed Together member account." path="/login" />
       <AuthShell eyebrow="Member access" title="Welcome back" intro="Pick up where you left off with the additive library and your own starting point." footer={<p>New here? <Link href={productDestination?joinHref(productDestination):'/signup'}>Join free</Link></p>}>
+        {embedded && <p className="form-message" role="alert">This page is open inside another window, where your browser blocks sign-in. <a href={typeof window === 'undefined' ? '/login' : window.location.href} target="_blank" rel="noopener noreferrer">Open Unboxed Together in a new tab</a> to log in.</p>}
         <form className="auth-form" onSubmit={submit}>
           <FormMessage error={status.error} success={status.success || (router.query.expired && !status.error ? 'Your session has ended. Please log in again to continue.' : '')} />
           {status.unconfirmed && <button className="member-button secondary" type="button" onClick={resendConfirmation} disabled={status.loading || !form.email || !form.password}>Send me a new confirmation link</button>}
