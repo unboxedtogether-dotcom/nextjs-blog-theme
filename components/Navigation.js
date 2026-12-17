@@ -6,6 +6,7 @@ import { joinHref, loginHref } from '../utils/membership-prompt';
 import { coreNavigation,defaultNavigation,isCurrent,navigationOptions,updateLegacyNavigation } from '../utils/site-navigation';
 import { useAuth } from './auth/AuthProvider';
 import BrandLogo from './BrandLogo';
+import MemberAvatar from './members/MemberAvatar';
 
 // The member menu: the hubs members use. Purchases, billing and membership
 // live inside My Account; check-ins and forms are reached from My Progress
@@ -43,8 +44,10 @@ export default function Navigation() {
   const core=coreNavigation.map((href) => navigationOptions.find((link) => link.href===href));
   const featured=links.filter((link) => link.group==='main');
   const [first,...rest]=featured;
+  const displayName=member?.name || user?.name || user?.email?.split('@')[0] || 'My Account';
+  const accountLabel=user ? <span className="nav-account"><MemberAvatar name={displayName} version={member?.avatarVersion} fallbackSrc={user.pictureUrl} size="nav" decorative /><span className="nav-account__name">{displayName}</span><span className="sr-only"> – account menu</span></span> : "Sign In / Join";
   return <header className="site-header edu-header">
-    <div className="site-topbar"><BrandLogo /><Menu label={user ? "My Account" : "Sign In / Join"} align>
+    <div className="site-topbar"><BrandLogo /><Menu label={accountLabel} align>
       {loading ? <li className="edu-menu-status">Checking account…</li> : user ? <>
         {account.map(([href,label]) => <li key={href}><Link href={href} aria-current={router.pathname===href?'page':undefined}>{label}</Link></li>)}
         <li><button type="button" onClick={() => signOutCompletely()}>Sign Out</button></li>

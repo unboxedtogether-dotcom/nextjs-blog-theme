@@ -3252,3 +3252,10 @@ section[id], [id="footer"] { scroll-margin-top: 6rem; }
 .membership-card__offer { margin-top: 1rem; padding: 1rem; border: 1px solid #c9d2f5; border-radius: .9rem; background: var(--brand-blue-50); }
 .membership-card__offer p { margin-top: 0; }
 .membership-card .subscription-facts { margin: 0 0 1rem; }
+
+/* Signed-in account button in the header: profile photo circle and name. */
+.member-avatar-nav { width: 2rem; height: 2rem; box-shadow: 0 0 0 2px white, 0 0 0 3px var(--brand-blue-100, #dfe4fa); }
+.nav-account { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
+.nav-account__name { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) { .nav-account__name { max-width: 6.5rem; } }
+@media (max-width: 360px) { .nav-account__name { display: none; } }
