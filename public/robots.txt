@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /members
+Disallow: /onboarding
+Disallow: /auth
+Disallow: /api
+Disallow: /.netlify
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /reset-password
+
+Sitemap: https://unboxedtogether.com/sitemap.xml

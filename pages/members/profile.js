@@ -1,39 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/router';
 import { signOutCompletely } from '../../utils/sign-out';
 import Layout from '../../components/Layout';
 import SEO from '../../components/SEO';
 import FormMessage from '../../components/auth/FormMessage';
 import ProfileEditor, { AvatarControls } from '../../components/members/ProfileEditor';
-import SubscriptionCard from '../../components/members/SubscriptionCard';
+import MembershipCard from '../../components/members/MembershipCard';
 import { sectionStatus } from '../../components/members/WelcomeFormCard';
 import { useMemberData } from '../../utils/use-member-data';
 import { privacyContactEmail, privacyNoticePath, questionnaireSections } from '../../utils/welcome-questionnaire.mjs';
 import BrandLoader from '../../components/BrandLoader';
 import { forgetAccount } from '../../utils/member-cookie';
 
-const seo = <SEO title="Account settings | Unboxed Together" description="Manage your Unboxed Together profile, preferences and privacy." path="/members/profile" />;
+const seo = <SEO title="My Account | Unboxed Together" description="Manage your Unboxed Together profile, membership, billing, preferences and privacy." path="/members/profile" noindex />;
 const longDate = (value) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-const settingsLinks = [['#profile', 'Profile'], ['#membership', 'Membership'], ['#communication', 'Communication'], ['#questionnaire', 'Welcome form'], ['#privacy', 'Privacy'], ['#sign-in', 'Sign-in'], ['#delete-account', 'Delete account']];
+const settingsLinks = [['#profile', 'Profile'], ['#membership', 'Membership & billing'], ['#communication', 'Communication'], ['#questionnaire', 'Welcome form'], ['#privacy', 'Privacy'], ['#sign-in', 'Sign-in'], ['#delete-account', 'Delete account']];
 
 export default function AccountSettings() {
-  const router = useRouter();
   const { data, user, loading, error } = useMemberData();
   const welcomeDone = Boolean(data?.questionnaire?.welcomeCompletedAt);
 
-  useEffect(() => {
-    if (!loading && data?.profile && !welcomeDone) router.replace('/onboarding');
-  }, [data, loading, router, welcomeDone]);
-
-  if (error || loading || !data?.profile || !welcomeDone) {
+  // My Account opens even before the welcome form is finished, so billing
+  // and sign-in settings are always reachable (for example after Stripe
+  // Checkout). The form is offered at the top instead of forced.
+  if (error || loading || !data?.profile || !data?.questionnaire) {
     return <Layout>{seo}<div className="member-page">{error ? <p className="onboarding-error" role="alert">{error}</p> : <BrandLoader label="Loading your account…" />}</div></Layout>;
   }
 
-  return <SettingsContent initial={data} email={user?.email || ''} />;
+  return <SettingsContent initial={data} email={user?.email || ''} welcomeDone={welcomeDone} />;
 }
 
-function SettingsContent({ initial, email }) {
+function SettingsContent({ initial, email, welcomeDone }) {
   const [profile, setProfile] = useState(initial.profile);
   const [about, setAbout] = useState(initial.about);
   const [avatarVersion, setAvatarVersion] = useState(initial.profile.avatar_updated_at);
@@ -81,10 +78,11 @@ function SettingsContent({ initial, email }) {
       <div className="member-page profile-page">
         <header className="member-hero compact">
           <p className="member-kicker">Your account</p>
-          <h1>Account settings</h1>
+          <h1>My Account</h1>
           <p>Signed in as {email}. <Link className="hero-link" href="/members">← Back to my dashboard</Link></p>
         </header>
-        <nav className="dashboard-nav" aria-label="Account settings sections">
+        {!welcomeDone && <p className="settings-note" role="note">Your welcome form is not finished yet. <Link href="/onboarding">Finish it now</Link> to unlock your dashboard and profile.</p>}
+        <nav className="dashboard-nav" aria-label="My Account sections">
           {settingsLinks.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
         </nav>
 
@@ -96,7 +94,7 @@ function SettingsContent({ initial, email }) {
             <ProfileEditor profile={profile} about={about} onSaved={(saved) => { setProfile(saved.profile); setAbout(saved.about); }} />
           </section>
 
-          <div id="membership"><SubscriptionCard profile={profile} compact /></div>
+          <div id="membership"><MembershipCard /></div>
 
           <section className="profile-panel" id="communication" aria-labelledby="settings-communication">
             <h2 id="settings-communication">Communication preferences</h2>

@@ -16,7 +16,7 @@ async function call(method, body) {
 
 // One shared copy of the signed-in member's challenge record for a page.
 export function ChallengeProvider({ children }) {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, updateMember } = useAuth();
   const userId = user?.id;
   // `forUser` records whose data is held, so a guest or a changed account
   // never sees a previous member's record and no effect sets state directly.
@@ -34,8 +34,11 @@ export function ChallengeProvider({ children }) {
     const result = await call('POST', { action, ...body });
     setState({ forUser: userId, data: result.state, error: '' });
     if (action === 'enrol') clearChallengeIntent();
+    // Keeps the site-wide registration status (banner, menus) in step.
+    const participant = result.state?.enrolled ? result.state.participant : null;
+    updateMember({ challenge: participant && participant.status !== 'withdrawn' ? { status: participant.status, startDate: participant.startDate || null } : null });
     return result.state;
-  }, [userId]);
+  }, [userId, updateMember]);
 
   const current = userId && state.forUser === userId;
   const value = {

@@ -91,8 +91,13 @@ export default async function memberData(request) {
   if (request.method === 'GET') {
     // Lightweight lookup used by the site header on every page.
     if (new URL(request.url).searchParams.has('summary')) {
-      const [profile] = await withMemberAccess(user.id, (query) => query('SELECT display_name, avatar_updated_at FROM profiles WHERE id = $1', [user.id]));
-      return Response.json({ displayName: profile?.display_name || '', avatarUpdatedAt: profile?.avatar_updated_at || null, isAdmin: (user.roles || []).includes('admin') }, { headers: { 'Cache-Control': 'no-store' } });
+      const [profile, challenge] = await withMemberAccess(user.id, async (query) => [
+        (await query('SELECT display_name, avatar_updated_at FROM profiles WHERE id = $1', [user.id]))[0],
+        // Lets every page show "You're registered" instead of asking again.
+        (await query("SELECT status, start_date::text AS start_date FROM challenge_participants WHERE user_id = $1 AND challenge_id = 'barcode-30'", [user.id]))[0],
+      ]);
+      const challengeStatus = challenge && challenge.status !== 'withdrawn' ? { status: challenge.status, startDate: challenge.start_date || null } : null;
+      return Response.json({ displayName: profile?.display_name || '', avatarUpdatedAt: profile?.avatar_updated_at || null, isAdmin: (user.roles || []).includes('admin'), challenge: challengeStatus }, { headers: { 'Cache-Control': 'no-store' } });
     }
     // Credits a referral the Identity events could not (for example a missed event).
     await attributeRegistration(user).catch((error) => console.error('Referral not attributed', error.message));

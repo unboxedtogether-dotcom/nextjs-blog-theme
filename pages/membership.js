@@ -23,7 +23,7 @@ export default function Membership() {
     try {
       const result = await educationRequest('/api/membership/subscribe', { plan, accept: accepted[plan] === true });
       if (result.url) window.location.assign(result.url);
-      else router.push('/members/membership');
+      else router.push('/members/profile#membership');
     } catch (failure) { setNotice(failure.message); } finally { setBusy(''); }
   };
   return <Layout><SEO title="Membership | Unboxed Together" description="Unboxed Together membership plans." path="/membership" />
@@ -38,7 +38,7 @@ export default function Membership() {
           <p>{plan.summary}</p><p>{plan.description}</p>
           {plan.includes.length > 0 && <><h4>Included while your membership is active</h4><ul>{plan.includes.map((item) => <li key={item.slug}><Link href={`/education/${item.slug}`}>{item.title}</Link></li>)}</ul></>}
           <p className="edu-preline edu-meta">{plan.terms}</p>
-          {current ? <Link className="edu-button" href="/members/membership">Manage my membership</Link>
+          {current ? <Link className="edu-button" href="/members/profile#membership">Manage in My Account</Link>
             : !plan.payment_configured || !data.checkout ? <p>Coming soon — not currently available to join.</p>
             : user ? <>
               <label className="edu-checkbox"><input type="checkbox" checked={accepted[plan.slug] === true} onChange={(event) => setAccepted((old) => ({ ...old, [plan.slug]: event.target.checked }))} /> I have read the membership terms and understand this is a recurring payment of {priceLabel(plan.amount, plan.currency)} per {intervalLabel(plan.billing_interval)} until I cancel.</label>

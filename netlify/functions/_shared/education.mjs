@@ -87,10 +87,14 @@ export const eligible = `WITH access_sources AS (
   FROM education_entitlements e WHERE e.user_id=$1 AND e.revoked_at IS NULL AND (e.expires_at IS NULL OR e.expires_at > now())
   UNION ALL
   SELECT p.id,b.product,'membership',NULL,true,p.created_at FROM profiles p
-  JOIN education_membership_benefits b ON b.tier_id=p.membership_tier WHERE p.id=$1 AND p.membership_status='active'
+  JOIN education_membership_benefits b ON b.tier_id=p.membership_tier
+  -- Membership benefits never unlock a draft or unreleased publication.
+  JOIN education_products ep ON ep.slug=b.product AND (ep.status IN ('published','hidden','archived') OR (ep.status='scheduled' AND ep.releases_at <= now()))
+  WHERE p.id=$1 AND p.membership_status='active'
   UNION ALL
   SELECT s.user_id,b.product,'membership',NULL,true,coalesce(s.started_at,s.created_at) FROM membership_subscriptions s
   JOIN membership_plans mp ON mp.slug=s.plan JOIN education_membership_benefits b ON b.tier_id=mp.tier_id
+  JOIN education_products ep ON ep.slug=b.product AND (ep.status IN ('published','hidden','archived') OR (ep.status='scheduled' AND ep.releases_at <= now()))
   WHERE s.user_id=$1 AND s.status IN ('active','trialing','past_due')
 ), eligible_versions AS (
   SELECT s.product,s.source,s.granted_at,v.id AS version_id,v.edition,v.page_count,v.published_at,v.asset_key,v.changes

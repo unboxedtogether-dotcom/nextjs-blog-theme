@@ -6,7 +6,9 @@ import { ensureFreshSession } from '../../utils/session';
 export const completeGuide = '30-day-barcode-challenge-complete-guide';
 export const freeGuide = 'barcode-free-information-guide';
 export const labels={free:'Free resource',purchase:'Purchased',complimentary:'Complimentary access',membership:'Included with membership',course:'Course access'};
-export const priceLabel=(amount,currency) => amount ? new Intl.NumberFormat('en-GB',{style:'currency',currency}).format(amount/100) : 'Free';
+// Prices always name their currency (e.g. "£4.99 GBP") so visitors outside
+// the UK are not left guessing. Stripe Checkout charges in this currency.
+export const priceLabel=(amount,currency) => amount ? `${new Intl.NumberFormat('en-GB',{style:'currency',currency}).format(amount/100)} ${String(currency).toUpperCase()}` : 'Free';
 export const dateLabel=(date) => date ? new Intl.DateTimeFormat('en-GB',{dateStyle:'medium'}).format(new Date(date)) : '—';
 
 export async function educationRequest(path, body, signal) {

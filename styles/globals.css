@@ -3221,3 +3221,34 @@ section[id], [id="footer"] { scroll-margin-top: 6rem; }
   .bc-quicknav, .site-header, .site-footer, .bc-guide-actions, .bc-hero__guide { display: none !important; }
   .bc-expand > .bc-expand__body { display: block !important; }
 }
+
+/* January 2027 Barcode Challenge campaign strip (components/barcode/CampaignBanner.js). */
+.campaign-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1rem; padding: .6rem 3rem .6rem 1rem; position: relative; background: var(--brand-orange-50); border-bottom: 1px solid #f3cf98; color: var(--brand-charcoal); font-size: .95rem; line-height: 1.4; text-align: center; }
+.campaign-banner p { margin: 0; max-width: 60rem; }
+.campaign-banner strong { color: var(--brand-black); }
+.campaign-banner__count { display: inline-block; margin-left: .5rem; padding: .05rem .55rem; border-radius: 999px; background: var(--brand-blue); color: #fff; font-weight: 700; font-size: .85rem; white-space: nowrap; }
+.campaign-banner__cta { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .35rem 1rem; border-radius: .6rem; background: var(--brand-blue); color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.campaign-banner__cta:hover, .campaign-banner__cta:focus-visible { background: var(--brand-blue-dark); color: #fff; }
+.campaign-banner__close { position: absolute; top: .35rem; right: .5rem; width: 2.25rem; height: 2.25rem; border: 0; border-radius: .5rem; background: transparent; color: var(--brand-charcoal); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.campaign-banner__close:hover, .campaign-banner__close:focus-visible { background: rgba(0,0,0,.06); }
+@media (max-width: 480px) { .campaign-banner { font-size: .875rem; padding-block: .5rem; } .campaign-banner p > span:not(.campaign-banner__count) { display: none; } .campaign-banner__count { margin: .25rem 0 0 .4rem; } .campaign-banner__cta { min-height: 2.25rem; } }
+
+/* Barcode Challenge hero: the shared January launch date. */
+.bc-launch { margin: 1rem 0 1.25rem; padding: 1rem 1.25rem; border-radius: var(--radius-md, 1rem); background: #fff; border: 2px solid var(--brand-orange); color: var(--brand-charcoal); max-width: 34rem; }
+.bc-launch p { margin: 0; }
+.bc-launch__kicker { font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--brand-orange-dark); }
+.bc-launch__date { font-family: var(--font-heading, inherit); font-size: clamp(1.35rem, 4vw, 1.8rem); font-weight: 800; color: var(--brand-blue); line-height: 1.2; margin: .2rem 0 .35rem !important; }
+.bc-launch__detail { font-size: .95rem; line-height: 1.5; }
+.bc-launch__count { display: inline-block; margin-top: .6rem !important; padding: .2rem .7rem; border-radius: 999px; background: var(--brand-blue); color: #fff; font-weight: 700; font-size: .9rem; }
+
+/* Separate team (admin) link beside the member menu. */
+.edu-team-link { display: inline-flex; align-items: center; min-height: 2.4rem; padding: .3rem .75rem; margin-left: .5rem; border: 1px solid var(--brand-grey-200); border-radius: .55rem; color: var(--brand-charcoal); font-weight: 700; font-size: .9rem; text-decoration: none; white-space: nowrap; }
+.edu-team-link:hover, .edu-team-link[aria-current='page'] { background: var(--brand-blue-50); color: var(--brand-blue-dark); }
+.site-topbar > .edu-menu { margin-left: auto; }
+@media (max-width: 420px) { .edu-team-link { padding: .3rem .5rem; font-size: .8rem; margin-left: .25rem; } }
+
+/* My Account: the single membership and billing card. */
+.membership-card .plan-badge { display: inline-block; margin: 0 0 .75rem; }
+.membership-card__offer { margin-top: 1rem; padding: 1rem; border: 1px solid #c9d2f5; border-radius: .9rem; background: var(--brand-blue-50); }
+.membership-card__offer p { margin-top: 0; }
+.membership-card .subscription-facts { margin: 0 0 1rem; }

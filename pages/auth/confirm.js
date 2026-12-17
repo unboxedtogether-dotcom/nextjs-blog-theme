@@ -36,7 +36,7 @@ export default function ConfirmAuth() {
   }, [router]);
 
   if (inviteToken) return <AcceptInvite token={inviteToken} />;
-  return <><SEO title="Confirming your account | Unboxed Together" description="Securely confirming your Unboxed Together account." path="/auth/confirm" /><AuthShell eyebrow="Nearly there" title="Confirming your account" intro="This usually takes only a moment."><FormMessage error={error} />{error && <p className="field-help"><Link href="/login">Go to log in</Link> · <Link href="/signup">Create an account</Link></p>}{!error && <div className="auth-loading" role="status">Checking your secure link…</div>}</AuthShell></>;
+  return <><SEO title="Confirming your account | Unboxed Together" description="Securely confirming your Unboxed Together account." path="/auth/confirm" noindex /><AuthShell eyebrow="Nearly there" title="Confirming your account" intro="This usually takes only a moment."><FormMessage error={error} />{error && <p className="field-help"><Link href="/login">Go to log in</Link> · <Link href="/signup">Create an account</Link></p>}{!error && <div className="auth-loading" role="status">Checking your secure link…</div>}</AuthShell></>;
 }
 
 function AcceptInvite({ token }) {
@@ -55,7 +55,7 @@ function AcceptInvite({ token }) {
   };
   return (
     <>
-      <SEO title="Accept your invitation | Unboxed Together" description="Choose a password to finish setting up your Unboxed Together account." path="/auth/confirm" />
+      <SEO title="Accept your invitation | Unboxed Together" description="Choose a password to finish setting up your Unboxed Together account." path="/auth/confirm" noindex />
       <AuthShell eyebrow="You're invited" title="Choose your password" intro="Set a password to finish creating your free Unboxed Together account.">
         <form className="auth-form" onSubmit={submit}>
           <FormMessage error={status.error} />

@@ -7,7 +7,10 @@ import { coreNavigation,defaultNavigation,isCurrent,navigationOptions,updateLega
 import { useAuth } from './auth/AuthProvider';
 import BrandLogo from './BrandLogo';
 
-const account = [['/members','My Dashboard'],['/members/library','My Library'],['/members/progress','My Progress'],['/members/barcode-challenge','My Challenges'],['/members/purchases','My Purchases'],['/members/membership','My Membership'],['/membership','Membership Plans'],['/members/profile','Account Settings'],['/members/refer-a-friend','Refer a Friend'],['/members#contact','Help & Support']];
+// The member menu: the hubs members use. Purchases, billing and membership
+// live inside My Account; check-ins and forms are reached from My Progress
+// and My Barcode. Team (admin) access is a separate link, not in this list.
+const account = [['/members','My Dashboard'],['/members/profile','My Account'],['/members/library','My Library'],['/members/barcode-challenge','My Barcode'],['/members/progress','My Progress'],['/members/refer-a-friend','Refer a Friend']];
 
 function Menu({label,children,align}) {
   const ref=useRef(null);
@@ -41,13 +44,12 @@ export default function Navigation() {
   const featured=links.filter((link) => link.group==='main');
   const [first,...rest]=featured;
   return <header className="site-header edu-header">
-    <div className="site-topbar"><BrandLogo /><Menu label="My Account" align>
+    <div className="site-topbar"><BrandLogo /><Menu label={user ? "My Account" : "Sign In / Join"} align>
       {loading ? <li className="edu-menu-status">Checking account…</li> : user ? <>
         {account.map(([href,label]) => <li key={href}><Link href={href} aria-current={router.pathname===href?'page':undefined}>{label}</Link></li>)}
-        {member?.isAdmin && <li><Link href="/members/admin">Admin / Team area</Link></li>}
-        <li><button type="button" onClick={() => signOutCompletely()}>Log Out</button></li>
-      </> : <><li><Link href={joinHref(router.asPath)}>Join for Free</Link></li><li><Link href="/membership">Membership Plans</Link></li><li><Link href={loginHref(router.asPath)}>Log In</Link></li></>}
-    </Menu></div>
+        <li><button type="button" onClick={() => signOutCompletely()}>Sign Out</button></li>
+      </> : <><li><Link href={joinHref(router.asPath)}>Join for Free</Link></li><li><Link href={loginHref(router.asPath)}>Sign In</Link></li></>}
+    </Menu>{user && member?.isAdmin && <Link className="edu-team-link" href="/members/admin" aria-current={router.pathname==='/members/admin'?'page':undefined}>Team area</Link>}</div>
     <nav className="edu-main-nav" aria-label="Main navigation">
       {[...core.slice(0,2),...(first?[first]:[]),core[2],...rest].map((link) => <NavLink key={link.href} link={link} path={router.pathname} />)}
       {links.some((link) => link.group==='explore') && <Menu label="Explore" align>{links.filter((link) => link.group==='explore').map((link) => <li key={link.href}><NavLink link={link} path={router.pathname} /></li>)}</Menu>}

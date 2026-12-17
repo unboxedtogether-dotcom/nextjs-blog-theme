@@ -1,3 +1,4 @@
+import { CAMPAIGN } from './campaign.mjs';
 // Additives, food origins, labels, swaps, recipes, preparation and FAQs.
 // Factual, balanced and non-alarming: approved additives have passed safety
 // assessment at the levels permitted; research questions are labelled as such.
@@ -449,6 +450,7 @@ export const plateGroups = [
 export const vegetarianProteins = ['Eggs', 'Beans', 'Lentils', 'Natural dairy', 'Tofu or other plant protein'];
 
 export const faqs = [
+  { q: 'When does the challenge start?', a: `We start together on ${CAMPAIGN.launchLabel} (midnight UK time). Register now so your guide and member area are ready on day one. If that date does not suit you, you can choose your own start date in My Barcode.` },
   { q: 'What if I cannot afford to shop at a farm shop?', a: 'You do not need to. Supermarket staples — eggs, oats, frozen vegetables, tinned beans and tomatoes, potatoes, rice and chicken thighs — are some of the best-value foods there are. The challenge is about reading labels and cooking simply, wherever you shop.' },
   { q: 'Can I buy food from supermarkets?', a: 'Yes. Shop where it suits your budget and routine. Local suppliers are worth exploring, not required.' },
   { q: 'Can I eat foods that have barcodes?', a: 'Yes. The barcode is a reminder to read the label, not a ban. Milk, plain oats, rice, tinned beans and frozen vegetables all have barcodes and all fit the challenge.' },

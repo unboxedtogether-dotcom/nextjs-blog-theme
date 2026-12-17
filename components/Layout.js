@@ -2,16 +2,20 @@ import Navigation from './Navigation';
 import Footer from './Footer';
 import MembershipInvite from './membership/MembershipInvite';
 import Promotion,{ usePromotion } from './education/Promotion';
+import CampaignBanner, { useCampaignBanner } from './barcode/CampaignBanner';
 
 export default function Layout({ children }) {
   const campaign=usePromotion();
+  const challengeBanner=useCampaignBanner();
   return (
     <div className="site-shell">
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <Navigation />
-      {/* Guest-only invitation: a small banner below the navigation, and a one-off pop-up. */}
-      <Promotion campaign={campaign} />
-      <MembershipInvite suppressBanner={Boolean(campaign)} />
+      {/* One banner slot: the Barcode Challenge campaign first, then a featured
+          guide, then the guest invitation. The invitation pop-up is separate. */}
+      <CampaignBanner banner={challengeBanner} />
+      {!challengeBanner.show && <Promotion campaign={campaign} />}
+      <MembershipInvite suppressBanner={challengeBanner.show || Boolean(campaign)} />
       <main id="main-content" className="site-main">
         {children}
       </main>

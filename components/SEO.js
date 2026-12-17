@@ -2,8 +2,10 @@ import Head from 'next/head';
 import { siteConfig } from '../utils/site-config';
 
 // `image` is a site path for social previews; `noindex` keeps private pages out of search results.
+// Pages without their own image share the January 2027 Barcode Challenge card.
+const defaultImage = '/images/barcode-challenge/share-card.jpg';
 export default function SEO({ title, description, path = '', image = null, noindex = false, jsonLd = null }) {
-  const imageUrl = image ? `https://${siteConfig.domain}${image}` : null;
+  const imageUrl = `https://${siteConfig.domain}${image || defaultImage}`;
   return (
     <Head>
       <title>{title}</title>

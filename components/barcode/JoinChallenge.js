@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import { useChallenge } from './useChallenge';
 import GuideActions from './GuideActions';
 import { challengeLoginHref, challengeSignupHref, rememberChallengeIntent } from '../../utils/barcode-challenge/intent';
+import { CAMPAIGN } from '../../utils/barcode-challenge/campaign.mjs';
 
 const JOIN_LABEL = 'Join the free challenge & download your guide';
 
@@ -15,7 +16,7 @@ export function JoinButton({ className = 'ut-btn ut-btn--primary bc-btn-amber', 
   const [busy, setBusy] = useState(false);
   const enrolled = data?.enrolled && data.participant?.status !== 'withdrawn';
 
-  if (enrolled) return <a className={className} href="#join">Download your guide</a>;
+  if (enrolled) return <a className={className} href="#join">✓ You’re registered — download your guide</a>;
   if (!user) {
     return <Link className={className} href={challengeSignupHref} onClick={rememberChallengeIntent}>{label}</Link>;
   }
@@ -65,7 +66,7 @@ export default function JoinPanel() {
           <li>Create your free Unboxed Together account (or sign in).</li>
           <li>Confirm your email — the link brings you back here.</li>
           <li>Join the challenge and download your guide.</li>
-          <li>Choose a start date in your member area, whenever you are ready.</li>
+          <li>Start with everyone on {CAMPAIGN.launchLabel}, or pick your own date in My Barcode.</li>
         </ol>
         <div className="button-row">
           <Link className="ut-btn ut-btn--primary bc-btn-amber" href={challengeSignupHref} onClick={rememberChallengeIntent}>{JOIN_LABEL}</Link>
@@ -84,7 +85,7 @@ export default function JoinPanel() {
     return (
       <div className={`bc-join-card ${intent ? 'is-highlight' : ''}`}>
         <h3>{withdrawn ? 'Welcome back — rejoin the challenge?' : intent ? 'One last step: confirm you want to join' : 'You are signed in. Ready to join?'}</h3>
-        <p>Joining is free. It adds My Barcode Challenge to your member area and unlocks the printable guide. You can choose your start date afterwards, and withdraw at any time.</p>
+        <p>Joining is free. It adds My Barcode to your member area and unlocks the printable guide. We start together on {CAMPAIGN.launchLabel}; you can choose a different start date afterwards, and withdraw at any time.</p>
         {status.error && <p className="onboarding-error" role="alert">{status.error}</p>}
         <button className="ut-btn ut-btn--primary bc-btn-amber" type="button" onClick={join} disabled={status.busy}>{status.busy ? 'Joining…' : withdrawn ? 'Rejoin the free challenge' : 'Yes, join the free challenge'}</button>
       </div>
@@ -94,12 +95,12 @@ export default function JoinPanel() {
   const { summary } = data;
   return (
     <div className="bc-join-card is-joined">
-      <p className="bc-kicker">You are taking part</p>
+      <p className="bc-kicker">✓ You’re registered</p>
       <h3>Your guide is ready</h3>
       <p>Status: <strong>{summary.statusLabel}</strong>{summary.status === 'active' ? ` · Day ${summary.day} of 30` : ''}</p>
       <GuideActions />
       <div className="button-row">
-        <Link className="ut-btn ut-btn--secondary" href="/members/barcode-challenge">{summary.startDate ? 'Open My Barcode Challenge' : 'Choose your start date'} →</Link>
+        <Link className="ut-btn ut-btn--secondary" href="/members/barcode-challenge">{summary.startDate ? 'Open My Barcode' : 'Confirm your start date'} →</Link>
       </div>
     </div>
   );
