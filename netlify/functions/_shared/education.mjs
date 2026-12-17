@@ -37,6 +37,21 @@ export const publicProduct = `(p.status='published' OR (p.status='scheduled' AND
 export const deployContext = (context) => context?.deploy?.context || process.env.CONTEXT;
 export const readyForCheckout = (context) => ['deploy-preview','branch-deploy','dev'].includes(context) && (process.env.STRIPE_SECRET_KEY || '').startsWith('sk_test_') && Boolean(process.env.STRIPE_WEBHOOK_SECRET);
 export const liveCheckoutEnabled = (context) => context === 'production' && process.env.EDUCATION_LIVE_CHECKOUT === 'approved' && (process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_') && Boolean(process.env.STRIPE_WEBHOOK_SECRET);
+// Admin-only checklist explaining why live checkout is on or off. It reports
+// what kind of credential is stored (by prefix), never any part of its value.
+const keyKinds = [['sk_live_','live secret key'],['sk_test_','sandbox secret key'],['rk_live_','live restricted key'],['rk_test_','sandbox restricted key'],['pk_live_','live publishable key'],['pk_test_','sandbox publishable key'],['whsec_','webhook signing secret']];
+export const credentialKind = (value) => !value ? 'not set' : keyKinds.find(([prefix]) => value.startsWith(prefix))?.[1] || 'unrecognised value';
+export const liveCheckoutStatus = (context) => {
+  const key = (process.env.STRIPE_SECRET_KEY || '').trim();
+  const webhook = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+  const approval = process.env.EDUCATION_LIVE_CHECKOUT || '';
+  return [
+    { check: 'Running as the production site', ok: context === 'production', found: context || 'unknown' },
+    { check: 'EDUCATION_LIVE_CHECKOUT is "approved"', ok: approval === 'approved', found: approval ? (approval === 'approved' ? 'approved' : 'a different value') : 'not set' },
+    { check: 'STRIPE_SECRET_KEY is a live secret key (sk_live_…)', ok: key.startsWith('sk_live_') && key === process.env.STRIPE_SECRET_KEY, found: key !== (process.env.STRIPE_SECRET_KEY || '') ? 'value has extra spaces' : credentialKind(key) },
+    { check: 'STRIPE_WEBHOOK_SECRET is a signing secret (whsec_…)', ok: webhook.startsWith('whsec_') && webhook === process.env.STRIPE_WEBHOOK_SECRET, found: webhook !== (process.env.STRIPE_WEBHOOK_SECRET || '') ? 'value has extra spaces' : credentialKind(webhook) },
+  ];
+};
 export const canCheckout = (context) => readyForCheckout(context) || liveCheckoutEnabled(context);
 
 export async function grant(execute, { userId, product, source, sourceRef, version, updates = false, actor = null, reason = null, expires = null }) {

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { getUser } from '@netlify/identity';
 import { PDFDocument } from 'pdf-lib';
 import { authoriseAdmin } from './_shared/member-access.mjs';
-import { approvedBytes,audit,canCheckout,deployContext,FREE_GUIDE,PAID_GUIDE,grant,isSameOrigin,json,privateHeaders,publications,query,readyForCheckout,safeSlug,transaction,uuid } from './_shared/education.mjs';
+import { approvedBytes,audit,canCheckout,deployContext,FREE_GUIDE,PAID_GUIDE,grant,isSameOrigin,json,liveCheckoutStatus,privateHeaders,publications,query,readyForCheckout,safeSlug,transaction,uuid } from './_shared/education.mjs';
 import { adminCancel,adminRefundInvoice,ensurePortalConfiguration,planJoins,planProjection,prepareTierSandboxPrice,syncSubscription,TIER_ONE,verifyRecurringPrice } from './_shared/membership-payment.mjs';
 import { prepareGuideSandboxPrice,stripeClient,verifyPrice } from './_shared/education-payment.mjs';
 import { navigationOptions } from '../../utils/site-navigation.js';
@@ -255,7 +255,7 @@ export default async function adminEducation(request,context) {
         query('SELECT * FROM education_categories ORDER BY name'),query('SELECT id,product,edition,page_count,uploaded_at,published_at,uploaded_by,changes FROM education_versions ORDER BY uploaded_at DESC'),query('SELECT id,name FROM membership_tiers ORDER BY name'),query('SELECT * FROM education_membership_benefits'),query('SELECT links FROM education_navigation WHERE id=true'),query('SELECT * FROM education_campaigns ORDER BY priority DESC'),
         query(`SELECT ${planProjection} FROM membership_plans mp ${planJoins} ORDER BY mp.position,mp.name`,[live]),
       ]);
-      return json({products,categories,versions,tiers,benefits,links:navigation[0]?.links,campaigns,plans,checkout:canCheckout(deployment),live,sandbox:readyForCheckout(deployment)});
+      return json({products,categories,versions,tiers,benefits,links:navigation[0]?.links,campaigns,plans,checkout:canCheckout(deployment),live,sandbox:readyForCheckout(deployment),liveStatus:liveCheckoutStatus(deployment)});
     }
     if (request.method!=='POST') return json({error:'Method not allowed.'},405);
     if (!isSameOrigin(request)) return json({error:'Invalid origin.'},403);
