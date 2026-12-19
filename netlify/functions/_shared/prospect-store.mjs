@@ -250,9 +250,11 @@ export async function prospectSummary() {
 // Lists only what an admin needs to scan: first name, date, choices and
 // permission state. Email addresses and personal challenges stay on the
 // detail view, which is logged.
-export async function listProspects({ search = '', segment = '', permission = '', registered = '', support = '' } = {}) {
+export async function listProspects({ search = '', segment = '', permission = '', registered = '', support = '', page = 1, pageSize = 50 } = {}) {
   const params = [];
   const where = [];
+  const size = Math.min(100, Math.max(10, Number(pageSize) || 50));
+  const current = Math.max(1, Number(page) || 1);
   const term = String(search).trim().slice(0, 100);
   if (term) {
     params.push(`%${term.replace(/[\\%_]/g, (char) => `\\${char}`)}%`);
@@ -270,13 +272,16 @@ export async function listProspects({ search = '', segment = '', permission = ''
   }
   const rows = await query(`
     SELECT s.id, s.first_name, s.topics, s.project_interests, s.involvement, s.source_campaign, s.submitted_at,
-      s.support_status, s.linked_member_user_id IS NOT NULL AS registered, (s.email IS NOT NULL) AS has_email
+      s.support_status, s.linked_member_user_id IS NOT NULL AS registered, (s.email IS NOT NULL) AS has_email, COUNT(*) OVER () AS total_rows
     FROM prospect_submissions s
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-    ORDER BY s.submitted_at DESC LIMIT 500
+    ORDER BY s.submitted_at DESC LIMIT ${size} OFFSET ${(current - 1) * size}
   `, params);
   const permissions = await permissionState(rows.map((row) => row.id));
-  return rows.map((row) => ({ ...row, permissions: permissions[row.id] || {} }));
+  const list = rows.map(({ total_rows: _ignored, ...row }) => ({ ...row, permissions: permissions[row.id] || {} }));
+  // Paged so no record is silently cut off; the array keeps the old shape.
+  const total = rows[0] ? Number(rows[0].total_rows) : 0;
+  return Object.assign(list, { total, page: current, pages: Math.max(1, Math.ceil(total / size)) });
 }
 
 export async function prospectDetail(prospectId) {

@@ -18,12 +18,19 @@ export default async function adminReviews(request) {
   if (!(await authoriseAdmin(user))) return Response.json({ error: notAllowlistedMessage }, { status: 403 });
 
   if (request.method === 'GET') {
-    const reviews = await query(`
+    const url = new URL(request.url);
+    const status = statuses.includes(url.searchParams.get('status')) ? url.searchParams.get('status') : null;
+    const size = 25;
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const rows = await query(`
       SELECT id, display_name, email, rating, headline, body, purchase_location, member_user_id IS NOT NULL AS from_member,
-        status, created_at, published_at, moderated_at, moderated_by
-      FROM book_reviews ORDER BY (status = 'pending') DESC, created_at DESC LIMIT 500
-    `);
-    return Response.json({ reviews }, { headers: { 'Cache-Control': 'no-store' } });
+        status, created_at, published_at, moderated_at, moderated_by, COUNT(*) OVER () AS total_rows
+      FROM book_reviews WHERE ($1::text IS NULL OR status = $1)
+      ORDER BY (status = 'pending') DESC, created_at DESC LIMIT $2 OFFSET $3
+    `, [status, size, (page - 1) * size]);
+    const [counts] = await query(`SELECT COUNT(*)::int AS total, ${statuses.map((item) => `COUNT(*) FILTER (WHERE status = '${item}')::int AS ${item}`).join(', ')} FROM book_reviews`);
+    const total = rows[0] ? Number(rows[0].total_rows) : 0;
+    return Response.json({ reviews: rows.map(({ total_rows: _ignored, ...row }) => row), counts, total, page, pages: Math.max(1, Math.ceil(total / size)) }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
   if (!['PATCH', 'DELETE'].includes(request.method)) return Response.json({ error: 'Method not allowed.' }, { status: 405 });

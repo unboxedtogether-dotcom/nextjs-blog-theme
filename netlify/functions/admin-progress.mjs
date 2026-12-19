@@ -4,13 +4,40 @@ import { loadSubmissionDetail, loadSubmissionList } from './_shared/member-recor
 import { isUuid, loadProgressState } from './_shared/progress-store.mjs';
 import { buildProgressReport } from './_shared/progress-report.mjs';
 import { emailDeliveryConfigured } from './_shared/email.mjs';
-import { loadMembers, reconcileIdentityAccounts, sendReminders, summariseMembers } from './_shared/member-directory.mjs';
+import { filterMembers, loadMembers, reconcileIdentityAccounts, sendReminders, summariseMembers } from './_shared/member-directory.mjs';
+import { getDatabase } from '@netlify/database';
 import { loadIdentityAccount, loadIdentityAccounts } from './_shared/identity-accounts.mjs';
 import { buildTimeline } from '../../utils/progress-timeline.mjs';
 
 const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
 
-const matches = (member, term) => !term || `${member.display_name} ${member.email || ''}`.toLowerCase().includes(term.toLowerCase());
+const db = getDatabase();
+
+// Every weekly check-in ever submitted (a corrected check-in counts once,
+// as its latest version), newest first, without any answers or scores.
+async function checkinSubmissions(url) {
+  const size = Math.min(100, Math.max(10, Number(url.searchParams.get('pageSize')) || 50));
+  const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+  const term = (url.searchParams.get('q') || '').trim().slice(0, 100);
+  const pattern = term ? `%${term.replace(/[\\%_]/g, (char) => `\\${char}`)}%` : null;
+  const rows = await db.sql`
+    SELECT s.id, s.user_id, p.display_name, s.reporting_week_number, s.reporting_week_start::text AS week_start,
+      COALESCE(s.entry_date, timezone('Europe/London', s.submitted_at)::date)::text AS dated, s.submitted_at,
+      (SELECT COUNT(*)::int FROM member_form_submissions r WHERE r.revision_of = s.id) AS corrections,
+      COUNT(*) OVER () AS total_rows
+    FROM member_form_submissions s JOIN profiles p ON p.id = s.user_id
+    WHERE s.form_type = 'weekly_checkin' AND s.revision_of IS NULL
+      AND (${pattern}::text IS NULL OR p.display_name ILIKE ${pattern} OR p.account_email ILIKE ${pattern})
+    ORDER BY s.submitted_at DESC
+    LIMIT ${size} OFFSET ${(page - 1) * size}
+  `;
+  const [totals] = await db.sql`
+    SELECT COUNT(*)::int AS submissions, COUNT(DISTINCT user_id)::int AS members
+    FROM member_form_submissions WHERE form_type = 'weekly_checkin' AND revision_of IS NULL
+  `;
+  const total = rows[0] ? Number(rows[0].total_rows) : 0;
+  return { submissions: rows.map(({ total_rows: _ignored, ...row }) => row), totals, total, page, pages: Math.max(1, Math.ceil(total / size)) };
+}
 
 async function loadMember(query, memberId, account) {
   const [row] = await query(`
@@ -54,14 +81,26 @@ export default async function adminProgress(request) {
   const memberId = url.searchParams.get('member');
 
   if (request.method === 'GET') {
+    if (!memberId && url.searchParams.get('view') === 'submissions') {
+      await withMemberAccess(user.id, (query) => logAdminAccess(query, user.id, null, 'list_checkin_submissions'), 'admin');
+      return Response.json(await checkinSubmissions(url), { headers: noStore });
+    }
     if (!memberId) {
       const term = (url.searchParams.get('q') || '').trim().slice(0, 100);
       const accounts = await loadIdentityAccounts();
       await reconcileIdentityAccounts(accounts);
       const all = await loadMembers(user.id, { accounts, log: (query) => logAdminAccess(query, user.id, null, term ? 'search_member_progress' : 'list_member_progress') });
+      // Paged on the server over every member, so no one is cut off.
+      const result = filterMembers(all, {
+        q: term,
+        filter: url.searchParams.get('filter') || 'all',
+        sort: url.searchParams.get('sort') || 'last_checkin_desc',
+        page: url.searchParams.get('page'),
+        pageSize: url.searchParams.get('pageSize') || 50,
+      });
       return Response.json({
         summary: summariseMembers(all, accounts),
-        members: all.filter((member) => matches(member, term)).slice(0, 200),
+        ...result,
         emailDelivery: emailDeliveryConfigured(),
       }, { headers: noStore });
     }

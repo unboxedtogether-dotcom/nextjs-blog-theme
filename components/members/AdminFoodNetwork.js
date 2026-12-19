@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import BrandLoader from '../BrandLoader';
-import { StatusPill, formatDate, formatDateTime, postJson, readJson } from './AdminUi';
+import { Pager, StatusPill, formatDate, formatDateTime, postJson, readJson } from './AdminUi';
 import {
   applicationStatuses, categoryLabel, practiceOptions, productOptions, supplierCategories, supplierStatuses,
 } from '../../utils/food-network.mjs';
@@ -272,23 +272,24 @@ function Criteria({ initial, onSaved }) {
   );
 }
 
-export default function AdminFoodNetwork() {
-  const [view, setView] = useState({ tab: 'applications', application: null, supplier: null, fromApplication: null, filter: 'open' });
+export default function AdminFoodNetwork({ initialStatus = 'open' }) {
+  const [view, setView] = useState({ tab: 'applications', application: null, supplier: null, fromApplication: null, filter: initialStatus === 'all' ? 'all' : 'open', page: 1 });
   const [state, setState] = useState({ loading: true, error: '', data: null });
-  const load = useCallback(() => fetch(API).then((response) => readJson(response, 'The Local Food Network could not be loaded.'))
-    .then((data) => setState({ loading: false, error: '', data })).catch((error) => setState({ loading: false, error: error.message, data: null })), []);
+  const query = `status=${view.filter}&page=${view.page}`;
+  const load = useCallback(() => fetch(`${API}?${query}`).then((response) => readJson(response, 'The Local Food Network could not be loaded.'))
+    .then((data) => setState({ loading: false, error: '', data })).catch((error) => setState({ loading: false, error: error.message, data: null })), [query]);
   useEffect(() => { load(); }, [load]);
   const back = (tab) => { setView((current) => ({ ...current, tab, application: null, supplier: null, fromApplication: null })); load(); };
 
   if (state.loading) return <BrandLoader label="Loading the Local Food Network…" />;
   if (state.error) return <p className="onboarding-error" role="alert">{state.error}</p>;
-  const { applications, suppliers, criteria } = state.data;
-  const open = applications.filter((item) => ['submitted', 'under_review', 'info_requested'].includes(item.status));
-  const shown = view.filter === 'open' ? open : applications;
+  const { applications, suppliers, criteria, applicationPages, supplierTotal } = state.data;
+  const counts = applicationPages?.counts || { open: 0, total: applications.length };
+  const shown = applications;
 
   const tabs = (
     <nav className="dashboard-nav admin-nav" aria-label="Local Food Network sections">
-      {[['applications', `Applications & nominations (${open.length} open)`], ['suppliers', `Suppliers (${suppliers.length})`], ['criteria', 'Acceptance criteria']].map(([key, label]) => (
+      {[['applications', `Applications & nominations (${counts.open} open)`], ['suppliers', `Suppliers (${supplierTotal ?? suppliers.length})`], ['criteria', 'Acceptance criteria']].map(([key, label]) => (
         <button key={key} type="button" className={view.tab === key ? 'is-active' : ''} aria-current={view.tab === key ? 'page' : undefined} onClick={() => back(key)}>{label}</button>
       ))}
     </nav>
@@ -307,10 +308,10 @@ export default function AdminFoodNetwork() {
       {view.tab === 'applications' && (
         <section className="profile-panel">
           <div className="card-actions">
-            <button type="button" className={`member-button ${view.filter === 'open' ? '' : 'secondary'}`} onClick={() => setView({ ...view, filter: 'open' })}>Needs review ({open.length})</button>
-            <button type="button" className={`member-button ${view.filter === 'all' ? '' : 'secondary'}`} onClick={() => setView({ ...view, filter: 'all' })}>All ({applications.length})</button>
+            <button type="button" className={`member-button ${view.filter === 'open' ? '' : 'secondary'}`} onClick={() => setView({ ...view, filter: 'open', page: 1 })}>Needs review ({counts.open})</button>
+            <button type="button" className={`member-button ${view.filter === 'all' ? '' : 'secondary'}`} onClick={() => setView({ ...view, filter: 'all', page: 1 })}>All ({counts.total})</button>
           </div>
-          {!shown.length ? <p>Nothing here yet.</p> : (
+          {!shown.length ? <p className="admin-empty-state">{view.filter === 'open' ? 'No applications or nominations are waiting for review.' : 'No applications or nominations yet.'}</p> : (
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead><tr><th>Business</th><th>Type</th><th>Categories</th><th>Location</th><th>Submitted</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
@@ -325,6 +326,7 @@ export default function AdminFoodNetwork() {
               </table>
             </div>
           )}
+          {applicationPages && <Pager page={applicationPages.page} pages={applicationPages.pages} total={applicationPages.total} noun="applications" onPage={(page) => setView({ ...view, page })} />}
         </section>
       )}
       {view.tab === 'suppliers' && (

@@ -3,22 +3,17 @@ import { getUser, verifyRequestOrigin } from '@netlify/identity';
 import { authoriseAdmin, logAdminAccess, notAllowlistedMessage, withMemberAccess } from './_shared/member-access.mjs';
 import { emailDeliveryConfigured, retryEmail } from './_shared/email.mjs';
 import { loadIdentityAccount } from './_shared/identity-accounts.mjs';
-import { loadMembers } from './_shared/member-directory.mjs';
+import { emailStatusCounts, loadMembers } from './_shared/member-directory.mjs';
 import { recipientHasEmailConsent } from './_shared/referrals.mjs';
-import { reminderEligibility } from '../../utils/member-status.mjs';
+import { emailStatusGroups, reminderEligibility } from '../../utils/member-status.mjs';
 
 const db = getDatabase();
 const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
 const json = (body, status = 200) => Response.json(body, { status, headers: noStore });
 const isUuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
-const statusGroups = {
-  pending: ['queued', 'sending'],
-  accepted: ['sent', 'delayed'],
-  delivered: ['delivered'],
-  failed: ['failed', 'bounced', 'complained'],
-  closed: ['cancelled', 'expired'],
-};
+// The same status groups as every card that links here.
+const statusGroups = emailStatusGroups;
 const kindGroups = {
   reminders: ['checkin_reminder', 'welcome_reminder', 'baseline_reminder'],
   checkin: ['checkin_reminder'],
@@ -27,13 +22,15 @@ const kindGroups = {
   referrals: ['friend_referral'],
   welcome_email: ['member_welcome'],
   prospects: ['interest_confirmation'],
+  challenge: ['challenge_reminder'],
 };
 const reminderTypes = { checkin_reminder: 'checkin', welcome_reminder: 'welcome', baseline_reminder: 'baseline' };
 
 // The outbox never stores answers, and the private link in a payload is
 // never returned here.
-async function listEmails({ status, kind, q, page }) {
+async function listEmails({ status, kind, q, page, days }) {
   const statuses = statusGroups[status] || null;
+  const since = Number(days) > 0 ? new Date(Date.now() - Math.min(3650, Number(days)) * 86400000).toISOString() : null;
   const kinds = kindGroups[kind] || null;
   const term = String(q || '').trim().toLowerCase().slice(0, 100);
   const pattern = term ? `%${term.replace(/[\\%_]/g, (char) => `\\${char}`)}%` : null;
@@ -52,6 +49,7 @@ async function listEmails({ status, kind, q, page }) {
     WHERE (${statuses}::text[] IS NULL OR o.status = ANY(${statuses}::text[]))
       AND (${kinds}::text[] IS NULL OR o.kind = ANY(${kinds}::text[]))
       AND (${pattern}::text IS NULL OR lower(o.to_email) LIKE ${pattern} OR lower(COALESCE(p.display_name, '')) LIKE ${pattern})
+      AND (${since}::timestamptz IS NULL OR o.created_at >= ${since}::timestamptz)
     ORDER BY o.created_at DESC
     LIMIT ${size} OFFSET ${(current - 1) * size}
   `;
@@ -60,13 +58,9 @@ async function listEmails({ status, kind, q, page }) {
 }
 
 async function emailStats() {
+  const statuses = await emailStatusCounts();
   const [row] = await db.sql`
-    SELECT COUNT(*) FILTER (WHERE status IN ('queued', 'sending'))::int AS pending,
-      COUNT(*) FILTER (WHERE status IN ('sent', 'delayed'))::int AS accepted,
-      COUNT(*) FILTER (WHERE status = 'delivered')::int AS delivered,
-      COUNT(*) FILTER (WHERE status IN ('failed', 'bounced', 'complained'))::int AS failed,
-      COUNT(*) FILTER (WHERE status IN ('cancelled', 'expired'))::int AS closed,
-      COUNT(*) FILTER (WHERE kind = 'checkin_reminder')::int AS checkin_reminders,
+    SELECT COUNT(*) FILTER (WHERE kind = 'checkin_reminder')::int AS checkin_reminders,
       COUNT(*) FILTER (WHERE kind IN ('welcome_reminder', 'baseline_reminder'))::int AS onboarding_reminders,
       COUNT(*) FILTER (WHERE kind = 'friend_referral')::int AS referral_invitations,
       COUNT(*)::int AS total
@@ -79,7 +73,7 @@ async function emailStats() {
     FROM profiles
   `;
   const [suppressed] = await db.sql`SELECT COUNT(*)::int AS n FROM prospect_email_suppressions WHERE reason IN ('bounced', 'complained', 'unsubscribed')`;
-  return { ...row, preferences: { ...prefs, suppressed: suppressed.n } };
+  return { ...row, ...statuses, failed: statuses.problems, preferences: { ...prefs, suppressed: suppressed.n } };
 }
 
 // Before a retry, checks the email is still appropriate.
@@ -122,7 +116,7 @@ export default async function adminEmails(request) {
       await withMemberAccess(user.id, (query) => logAdminAccess(query, user.id, email.kind === 'friend_referral' ? null : email.user_id, 'view_email', 'email', emailId), 'admin');
       return json({ email, events });
     }
-    const filters = Object.fromEntries(['status', 'kind', 'q', 'page'].map((key) => [key, url.searchParams.get(key) || undefined]));
+    const filters = Object.fromEntries(['status', 'kind', 'q', 'page', 'days'].map((key) => [key, url.searchParams.get(key) || undefined]));
     await withMemberAccess(user.id, (query) => logAdminAccess(query, user.id, null, 'list_emails', null, null, [filters.status, filters.kind].filter(Boolean).join(', ') || null), 'admin');
     return json({
       ...(await listEmails(filters)),

@@ -1,14 +1,16 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import BrandLoader from '../BrandLoader';
-import { emailStatusLabels, emailStatusTone } from '../../utils/member-status.mjs';
-import { StatusPill, formatDateTime, postJson, readJson } from './AdminUi';
+import { emailStatusGroupLabels, emailStatusLabels, emailStatusTone, emailStatuses } from '../../utils/member-status.mjs';
+import { ConfirmDialog, StatusPill, formatDateTime, postJson, readJson } from './AdminUi';
 
 const kindLabels = {
   welcome_reminder: 'Welcome form reminder', checkin_reminder: 'Weekly check-in reminder', baseline_reminder: 'Onboarding reminder',
-  member_welcome: 'Welcome email', friend_referral: 'Referral invitation', interest_confirmation: 'Interest confirmation',
+  member_welcome: 'Welcome email', friend_referral: 'Referral invitation', interest_confirmation: 'Interest confirmation', challenge_reminder: 'Barcode Challenge reminder',
 };
-const statusOptions = [['', 'Any status'], ['pending', 'Awaiting dispatch'], ['accepted', 'Accepted by provider'], ['delivered', 'Delivered (confirmed)'], ['failed', 'Failed or bounced'], ['closed', 'Cancelled or expired']];
-const kindOptions = [['', 'All emails'], ['reminders', 'All reminders'], ['checkin', 'Weekly check-in reminders'], ['welcome', 'Welcome form reminders'], ['baseline', 'Onboarding reminders'], ['referrals', 'Referral invitations'], ['welcome_email', 'Welcome emails'], ['prospects', 'Interest confirmations']];
+// Groups first, then each single status, all with the shared wording.
+const statusOptions = [['', 'Any status'], ...Object.entries(emailStatusGroupLabels), ...emailStatuses.map((status) => [`only_${status}`, `Only: ${emailStatusLabels[status]}`])];
+const kindOptions = [['', 'All emails'], ['reminders', 'All reminders'], ['checkin', 'Weekly check-in reminders'], ['welcome', 'Welcome form reminders'], ['baseline', 'Onboarding reminders'], ['challenge', 'Barcode Challenge reminders'], ['referrals', 'Referral invitations'], ['welcome_email', 'Welcome emails'], ['prospects', 'Interest confirmations']];
+const dayOptions = [['', 'Any time'], ['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']];
 
 function History({ id }) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
@@ -37,11 +39,12 @@ function History({ id }) {
 // Emails & reminders: everything in the outbox with its real delivery state.
 // Retrying re-checks on the server that the email is still wanted.
 export default function AdminEmails({ initialFilters = {}, onOpenMember }) {
-  const [filters, setFilters] = useState({ status: '', kind: '', q: '', page: 1, ...initialFilters });
+  const [filters, setFilters] = useState({ status: '', kind: '', q: '', days: '', page: 1, ...Object.fromEntries(Object.entries(initialFilters).filter(([, value]) => value)) });
   const [term, setTerm] = useState('');
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const [open, setOpen] = useState('');
   const [notice, setNotice] = useState({ id: '', text: '', error: false });
+  const [confirmRetry, setConfirmRetry] = useState(null);
 
   const load = useCallback(() => {
     const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value).map(([key, value]) => [key, String(value)]));
@@ -57,7 +60,7 @@ export default function AdminEmails({ initialFilters = {}, onOpenMember }) {
   };
 
   const retry = async (id) => {
-    if (!window.confirm('Try sending this email again? It is checked again first and cancelled if it is no longer needed.')) return;
+    setConfirmRetry(null);
     setNotice({ id, text: 'Retrying…', error: false });
     try {
       const data = await readJson(await postJson('/api/admin/emails', { action: 'retry', id }), 'The email could not be retried.');
@@ -73,10 +76,7 @@ export default function AdminEmails({ initialFilters = {}, onOpenMember }) {
   if (state.error) return <p className="onboarding-error" role="alert">{state.error}</p>;
   const { stats, emails, deliveryConfigured, webhookConfigured } = state.data;
   const tiles = [
-    ['Awaiting dispatch', stats.pending, { status: 'pending' }],
-    ['Accepted by provider', stats.accepted, { status: 'accepted' }],
-    ['Delivered (confirmed)', stats.delivered, { status: 'delivered' }],
-    ['Failed or bounced', stats.failed, { status: 'failed' }],
+    ...emailStatuses.map((status) => [emailStatusLabels[status], stats.counts[status], { status: `only_${status}` }, emailStatusTone[status]]),
     ['Weekly check-in reminders', stats.checkin_reminders, { kind: 'checkin' }],
     ['Welcome and onboarding reminders', stats.onboarding_reminders, { kind: 'reminders' }],
     ['Referral invitations', stats.referral_invitations, { kind: 'referrals' }],
@@ -92,9 +92,10 @@ export default function AdminEmails({ initialFilters = {}, onOpenMember }) {
         <p>Every email the site has queued, with its real status. “Accepted by provider” means the email service took the message; “Delivered” is only shown once the provider confirms delivery.</p>
         {!deliveryConfigured && <p className="admin-consent">Email delivery is not configured, so emails wait in the queue. Queued emails expire after 7 days rather than being sent late.</p>}
         {deliveryConfigured && !webhookConfigured && <p className="dashboard-note">Delivery confirmations and bounces are not being received (no webhook signing secret).</p>}
-        <ul className="admin-tiles is-interactive">{tiles.map(([label, value, next]) => (
-          <li key={label}><button type="button" onClick={() => setFilters({ status: '', kind: '', q: '', page: 1, ...next })}><strong>{value}</strong><span>{label}</span></button></li>
+        <ul className="admin-tiles is-interactive is-compact">{tiles.map(([label, value, next, tone]) => (
+          <li key={label}><button type="button" onClick={() => setFilters({ status: '', kind: '', q: '', days: '', page: 1, ...next })}><strong>{value}</strong><span>{tone ? <StatusPill tone={tone}>{label}</StatusPill> : label}</span></button></li>
         ))}</ul>
+        <p className="settings-note">Each email is counted once, under its latest status. Problems = failed + bounced + complained ({stats.problems}).</p>
         <p className="dashboard-note">Communication preferences: {stats.preferences.marketing} of {stats.preferences.members} members opted in to marketing · {stats.preferences.reminders_paused} turned reminder emails off · {stats.preferences.suppressed} addresses suppressed after an unsubscribe, bounce or complaint. Members who need follow-up can be found in Members with the “Not responded to a reminder” or “Email failed or bounced” filters.</p>
       </section>
 
@@ -108,6 +109,7 @@ export default function AdminEmails({ initialFilters = {}, onOpenMember }) {
         <div className="admin-search">
           <select className="wq-input" aria-label="Status" value={filters.status} onChange={set('status')}>{statusOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           <select className="wq-input" aria-label="Email type" value={filters.kind} onChange={set('kind')}>{kindOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <select className="wq-input" aria-label="Requested" value={filters.days} onChange={set('days')}>{dayOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         </div>
         <div className="admin-table-wrap">
           <table className="admin-table">
@@ -125,7 +127,7 @@ export default function AdminEmails({ initialFilters = {}, onOpenMember }) {
                       {notice.id === item.id && <small className={notice.error ? 'onboarding-error' : ''} role="status">{notice.text}</small>}</td>
                     <td><div className="admin-table__actions">
                       <button className="text-button" type="button" onClick={() => setOpen(open === item.id ? '' : item.id)}>{open === item.id ? 'Hide status' : 'View status'}</button>
-                      {item.status === 'failed' && item.retry_count < 3 && <button className="text-button" type="button" onClick={() => retry(item.id)}>Retry</button>}
+                      {item.status === 'failed' && item.retry_count < 3 && <button className="text-button" type="button" onClick={() => setConfirmRetry(item)}>Retry…</button>}
                     </div></td>
                   </tr>
                   {open === item.id && <tr><td colSpan={7}><History id={item.id} /></td></tr>}
@@ -141,6 +143,12 @@ export default function AdminEmails({ initialFilters = {}, onOpenMember }) {
           <button className="member-button secondary" type="button" disabled={state.data.page >= state.data.pages} onClick={() => setFilters((current) => ({ ...current, page: state.data.page + 1 }))}>Next</button>
         </nav>
       </section>
+      {confirmRetry && (
+        <ConfirmDialog title="Retry this email?" confirmLabel="Retry now" onCancel={() => setConfirmRetry(null)} onConfirm={() => retry(confirmRetry.id)}>
+          <p>{kindLabels[confirmRetry.kind] || 'Email'} to <span className="admin-wrap">{confirmRetry.to_email}</span>.</p>
+          <p>It is checked again first (consent, suppression list and whether it is still needed) and cancelled if it is no longer appropriate. Each email can be retried at most 3 times.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

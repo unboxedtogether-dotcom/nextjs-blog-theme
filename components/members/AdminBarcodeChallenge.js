@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import BrandLoader from '../BrandLoader';
-import { StatusPill, formatDate, formatDay, postJson, readJson } from './AdminUi';
-import { statusLabels } from '../../utils/barcode-challenge/schedule.mjs';
+import { ConfirmDialog, Pager, StatusPill, formatDate, formatDateTime, formatDay, postJson, readJson, useAdminData } from './AdminUi';
 
 const pct = (value) => (value === null || value === undefined ? 'n/a' : `${value}%`);
 
@@ -25,114 +24,211 @@ function WeeklyChart({ weeks }) {
   );
 }
 
-function Testimonials() {
-  const [state, setState] = useState({ loading: true, error: '', items: [] });
-  const load = useCallback(() => fetch('/api/admin/barcode-challenge?view=testimonials').then((response) => readJson(response, 'Testimonials could not be loaded.'))
-    .then((data) => setState({ loading: false, error: '', items: data.testimonials })).catch((error) => setState({ loading: false, error: error.message, items: [] })), []);
-  useEffect(() => { load(); }, [load]);
-  const decide = async (id, status) => {
-    try { await readJson(await postJson('/api/admin/barcode-challenge', { action: 'testimonial_status', id, status }), 'Could not update.'); load(); } catch (error) { setState((current) => ({ ...current, error: error.message })); }
+const testimonialStatuses = [['', 'All'], ['submitted', 'Awaiting review'], ['approved', 'Published'], ['declined', 'Not published'], ['withdrawn', 'Withdrawn by member']];
+const testimonialTone = { submitted: 'amber', approved: 'green', declined: 'grey', withdrawn: 'grey' };
+const testimonialLabel = { submitted: 'Awaiting review', approved: 'Published', declined: 'Not published', withdrawn: 'Withdrawn' };
+
+export function Testimonials({ initialStatus = '', onChanged }) {
+  const [status, setStatus] = useState(testimonialStatuses.some(([value]) => value === initialStatus) ? initialStatus : '');
+  const [page, setPage] = useState(1);
+  const [notice, setNotice] = useState({ text: '', error: false });
+  const [confirm, setConfirm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const { data, error, loading, reload } = useAdminData(`/api/admin/barcode-challenge?view=testimonials&page=${page}${status ? `&status=${status}` : ''}`);
+  const decide = async () => {
+    setBusy(true);
+    try {
+      await readJson(await postJson('/api/admin/barcode-challenge', { action: 'testimonial_status', id: confirm.item.id, status: confirm.status }), 'The testimonial could not be updated.');
+      setNotice({ text: confirm.status === 'approved' ? 'Published on the challenge page.' : 'Saved. It is not shown publicly.', error: false });
+      setConfirm(null);
+      reload();
+      onChanged?.();
+    } catch (failure) {
+      setNotice({ text: failure.message, error: true });
+      setConfirm(null);
+    } finally {
+      setBusy(false);
+    }
   };
-  if (state.loading) return <BrandLoader label="Loading testimonials…" />;
+  if (loading && !data) return <BrandLoader label="Loading testimonials…" />;
+  const counts = data?.counts || { total: 0, submitted: 0, approved: 0 };
   return (
     <section className="profile-panel">
       <h2>Testimonials</h2>
-      <p className="dashboard-note">Only testimonials whose author ticked “you may publish this” can be approved. Approved ones appear on the public challenge page with the name the member chose.</p>
-      {state.error && <p className="onboarding-error" role="alert">{state.error}</p>}
-      {!state.items.length ? <p>No testimonials yet.</p> : (
+      <p className="dashboard-note">Only testimonials whose author ticked “you may publish this” can be published. Published ones appear on the public challenge page with the name the member chose. {counts.submitted} awaiting review · {counts.approved} published · {counts.total} in total.</p>
+      <div className="admin-filters">
+        <label className="admin-field"><span>Show</span>
+          <select className="wq-input" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>{testimonialStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        </label>
+      </div>
+      {(error || notice.text) && <p className={error || notice.error ? 'onboarding-error' : 'onboarding-success'} role={error || notice.error ? 'alert' : 'status'}>{error || notice.text}</p>}
+      {!data?.testimonials.length ? <p className="admin-empty-state">{status ? 'No testimonials with this status.' : 'No testimonials have been submitted yet.'}</p> : (
         <ul className="admin-messages">
-          {state.items.map((item) => (
+          {data.testimonials.map((item) => (
             <li key={item.id} className={item.status === 'submitted' ? 'is-new' : ''}>
-              <div><strong>{item.member_name || 'Member'}</strong> · shown as “{item.display_name || 'no name'}” · {formatDate(item.created_at)} · <StatusPill tone={{ submitted: 'amber', approved: 'green', declined: 'grey', withdrawn: 'grey' }[item.status]}>{item.status}</StatusPill> · {item.publish_consent ? 'publication consent given' : 'private — not for publication'}</div>
-              <p>{item.body}</p>
+              <div className="admin-wrap"><strong>{item.member_name || 'Member'}</strong> · shown as “{item.display_name || 'no name'}” · {formatDate(item.created_at)} · <StatusPill tone={testimonialTone[item.status]}>{testimonialLabel[item.status] || item.status}</StatusPill> · {item.publish_consent ? 'publication consent given' : 'private — not for publication'}</div>
+              <p className="admin-wrap">{item.body}</p>
               {item.status !== 'withdrawn' && (
                 <div className="card-actions">
-                  {item.publish_consent && item.status !== 'approved' && <button className="member-button" type="button" onClick={() => decide(item.id, 'approved')}>Approve and publish</button>}
-                  {item.status !== 'declined' && <button className="member-button secondary" type="button" onClick={() => decide(item.id, 'declined')}>{item.status === 'approved' ? 'Unpublish' : 'Do not publish'}</button>}
+                  {item.publish_consent && item.status !== 'approved' && <button className="member-button" type="button" onClick={() => setConfirm({ item, status: 'approved' })}>Publish…</button>}
+                  {item.status !== 'declined' && <button className="member-button secondary" type="button" onClick={() => setConfirm({ item, status: 'declined' })}>{item.status === 'approved' ? 'Unpublish…' : 'Do not publish…'}</button>}
                 </div>
               )}
             </li>
           ))}
         </ul>
       )}
+      {data && <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />}
+      {confirm && (
+        <ConfirmDialog title={confirm.status === 'approved' ? 'Publish this testimonial?' : 'Keep this testimonial private?'} confirmLabel={confirm.status === 'approved' ? 'Publish' : 'Confirm'} busy={busy} onCancel={() => setConfirm(null)} onConfirm={decide}>
+          <p>{confirm.status === 'approved' ? `It appears publicly on the challenge page as “${confirm.item.display_name || 'no name'}”.` : 'It is removed from (or kept off) the public challenge page. The member’s text is kept.'}</p>
+        </ConfirmDialog>
+      )}
     </section>
   );
 }
 
-export default function AdminBarcodeChallenge() {
-  const [state, setState] = useState({ loading: true, error: '', data: null });
-  useEffect(() => {
-    fetch('/api/admin/barcode-challenge').then((response) => readJson(response, 'Challenge figures could not be loaded.'))
-      .then((data) => setState({ loading: false, error: '', data })).catch((error) => setState({ loading: false, error: error.message, data: null }));
-  }, []);
-  if (state.loading) return <BrandLoader label="Loading Barcode Challenge figures…" />;
-  if (state.error) return <p className="onboarding-error" role="alert">{state.error}</p>;
-  const { totals, statuses, rates, milestones, weekly, wellbeing, finalSummary, minGroupSize, finalResponses } = state.data;
+function Stat({ label, value, detail, onClick }) {
+  const body = <><strong>{value ?? 0}</strong><span>{label}</span>{detail && <small>{detail}</small>}</>;
+  return onClick ? <button type="button" className="bc-admin-stat is-link" onClick={onClick}>{body}</button> : <div className="bc-admin-stat">{body}</div>;
+}
 
-  const cards = [
-    ['Total participants', totals.participants],
-    ['Unique members who downloaded or viewed the guide', totals.uniqueDownloaders],
-    ['Total guide downloads', totals.downloads],
-    ['Guide views (in browser)', totals.views],
-    ...Object.entries(statuses).map(([key, value]) => [statusLabels[key], value]),
-    ['Certificates downloaded', totals.certificates],
-  ];
-  const rateCards = [
-    ['Registered members who joined', rates.membersWhoJoined, `${totals.participants} of ${totals.registeredMembers}`],
-    ['Participants who downloaded the guide', rates.joinedWhoDownloaded, ''],
-    ['Participants who have started', rates.joinedWhoStarted, `${totals.started}`],
-    ['Baseline completed', rates.baseline, ''],
-    ['Final assessment (of those reaching Day 30)', rates.finalAssessment, `${totals.reached30} reached Day 30`],
-    ['Completed (of those reaching Day 30)', rates.completion, ''],
-  ];
+const milestoneNames = { baseline: 'Baseline (Day 1)', week1: 'Week 1 check-in', week2: 'Week 2 check-in', week3: 'Week 3 check-in', week4: 'Week 4 check-in', final: 'Final assessment' };
 
-  return (
+/**
+ * Barcode Challenge figures split across the sidebar sections. Each view
+ * reads the same server totals, so the numbers always agree. Rates only
+ * count participants whose window has opened.
+ */
+export default function AdminBarcodeChallenge({ view = 'overview', onNavigate }) {
+  const { data, error, loading, loadedAt, reload } = useAdminData('/api/admin/barcode-challenge');
+  if (loading && !data) return <BrandLoader label="Loading Barcode Challenge figures…" />;
+  if (error && !data) return <p className="onboarding-error" role="alert">{error}</p>;
+  const { totals, rates, milestones, weekly, wellbeing, finalSummary, minGroupSize, finalResponses } = data;
+  const go = (next) => onNavigate?.(next);
+  const head = (title, text) => (
+    <div className="admin-page-head">
+      <div><h2>{title}</h2>{text && <p className="dashboard-note">{text}</p>}</div>
+      <div className="admin-page-head__actions">
+        <span className="settings-note">Updated {loadedAt ? formatDateTime(loadedAt) : '—'}</span>
+        <button className="member-button secondary" type="button" onClick={reload} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
+      </div>
+    </div>
+  );
+  const exportNote = (
     <>
+      <p><a className="member-button secondary" href="/api/admin/barcode-challenge?export=csv" download>Export aggregated figures (CSV)</a></p>
+      <p className="settings-note">The export uses the same figures as these pages. It contains only aggregated counts and averages, with groups under {minGroupSize} withheld — no names, emails or individual answers. Every view and export is recorded in the activity history.</p>
+    </>
+  );
+
+  if (view === 'participation') {
+    return (
       <section className="profile-panel">
-        <h2>Barcode Challenge management</h2>
-        <p className="dashboard-note">Live figures from the database. Wellbeing and assessment results are self-reported and observational: they cannot show that the challenge caused any change. Groups smaller than {minGroupSize} are withheld so no individual can be identified.</p>
-        <div className="admin-overview-grid bc-admin-grid">{cards.map(([label, value]) => <div key={label} className="bc-admin-stat"><strong>{value}</strong><span>{label}</span></div>)}</div>
-        <h3>Conversion and completion</h3>
-        <div className="admin-overview-grid bc-admin-grid">{rateCards.map(([label, value, detail]) => <div key={label} className="bc-admin-stat"><strong>{pct(value)}</strong><span>{label}</span>{detail && <small>{detail}</small>}</div>)}</div>
-        <h3>Weekly check-in completion</h3>
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead><tr><th>Check-in</th><th>Participants whose window has opened</th><th>Completed</th><th>Rate</th></tr></thead>
-            <tbody>{milestones.map((item) => <tr key={item.key}><td>{item.key.replace('week', 'Week ')}</td><td>{item.due}</td><td>{item.done}</td><td>{pct(item.rate)}</td></tr>)}</tbody>
-          </table>
+        {head('Participation and registrations', 'Each member is counted once, by their current challenge status.')}
+        <div className="admin-overview-grid bc-admin-grid">
+          <Stat label="Total registrations" value={totals.participants} detail={`${pct(rates.membersWhoJoined)} of ${totals.registeredMembers} registered members`} onClick={() => go({ tab: 'members', filter: 'challenge_any' })} />
+          <Stat label="Awaiting a start date" value={totals.awaitingStartDate} />
+          <Stat label="Chosen a later start date" value={totals.laterStartDate} />
+          <Stat label="Active now" value={totals.activeNow} />
+          <Stat label="Completed" value={totals.completed} />
+          <Stat label="Withdrawn" value={totals.withdrawn} />
         </div>
         <WeeklyChart weeks={weekly} />
-        <p><a className="member-button secondary" href="/api/admin/barcode-challenge?export=csv" download>Export aggregated figures (CSV)</a></p>
-        <p className="settings-note">The export contains only aggregated counts and averages, with small groups withheld. It contains no names, emails or individual answers. Every view and export is recorded in the admin access log.</p>
+        <p className="settings-note">Percentages exclude withdrawn participants where noted. Started = {totals.started} of {totals.notWithdrawn} participants who have not withdrawn ({pct(rates.joinedWhoStarted)}).</p>
+        {exportNote}
       </section>
+    );
+  }
 
+  if (view === 'guide') {
+    return (
       <section className="profile-panel">
-        <h2>Self-reported wellbeing: baseline compared with a check-in from Day 21 onwards</h2>
-        <p className="dashboard-note">Average scores out of 100 from the existing weighted wellbeing check-in (sleep 25%, mood 25%, energy and focus 20%, nutrition 20%, activity 10%), for participants who consented to progress tracking and answered both. Digestion and appetite are reported separately in the final assessment below.</p>
+        {head('Guide activity', 'Repeat downloads are counted as activity, never as extra participants.')}
+        <div className="admin-overview-grid bc-admin-grid">
+          <Stat label="Unique members who downloaded the guide" value={totals.uniqueDownloadUsers} />
+          <Stat label="Unique members who viewed it in the browser" value={totals.uniqueViewUsers} />
+          <Stat label="Unique members who downloaded or viewed" value={totals.uniqueDownloaders} />
+          <Stat label="Total downloads (including repeats)" value={totals.downloads} />
+          <Stat label="Total browser views (including repeats)" value={totals.views} />
+          <Stat label="Participants who downloaded the guide" value={pct(rates.joinedWhoDownloaded)} detail={`of ${totals.participants} participants`} />
+        </div>
+        {exportNote}
+      </section>
+    );
+  }
+
+  if (view === 'checkins') {
+    return (
+      <section className="profile-panel">
+        {head('Check-ins and completion', 'Each rate is out of the participants whose window for that step has opened. Open = window still open now; missed = window closed without a submission.')}
+        <div className="admin-overview-grid bc-admin-grid">
+          <Stat label="Baselines completed" value={totals.baselinesCompleted} detail={`${pct(rates.baseline)} of those due`} />
+          <Stat label="Final assessments submitted" value={totals.finalAssessments} detail={`${pct(rates.finalAssessment)} of those due`} />
+          <Stat label="Assessments open now (outstanding)" value={totals.outstandingAssessments} />
+          <Stat label="Certificates downloaded" value={totals.certificateUsers} detail={`${totals.certificates} downloads in total`} />
+          <Stat label="Completed (of those reaching Day 30)" value={pct(rates.completion)} detail={`${totals.reached30} reached Day 30`} />
+        </div>
         <div className="admin-table-wrap">
           <table className="admin-table">
-            <thead><tr><th>Area</th><th>Responses</th><th>Baseline average</th><th>Later average</th></tr></thead>
-            <tbody>{wellbeing.map((row) => <tr key={row.key}><td>{row.label}</td><td>{row.responses}</td><td>{row.baseline ?? `Withheld (under ${minGroupSize})`}</td><td>{row.day30 ?? `Withheld (under ${minGroupSize})`}</td></tr>)}</tbody>
+            <thead><tr><th>Step</th><th>Window opened</th><th>Completed</th><th>Open now</th><th>Missed</th><th>Rate</th></tr></thead>
+            <tbody>{milestones.map((item) => <tr key={item.key}><td>{milestoneNames[item.key] || item.key}</td><td>{item.due}</td><td>{item.done}</td><td>{item.open}</td><td>{item.missed}</td><td>{pct(item.rate)}</td></tr>)}</tbody>
           </table>
         </div>
+        {exportNote}
       </section>
+    );
+  }
 
-      <section className="profile-panel">
-        <h2>Final assessment answers</h2>
-        <p className="dashboard-note">{finalResponses} final assessments submitted. Counts are hidden for any question with fewer than {minGroupSize} answers, and any option chosen by fewer than {minGroupSize} people is shown as “&lt;{minGroupSize}”.</p>
-        <div className="bc-admin-finals">
-          {finalSummary.map((question) => (
-            <div key={question.key}>
-              <h3>{question.label}</h3>
-              <p className="bc-small">{question.responses} answered · {question.notAnswered} skipped</p>
-              {question.responses < minGroupSize ? <p className="bc-small">Withheld — not enough responses yet.</p> : (
-                <ul>{question.options.map((option) => <li key={option.option}><span>{option.option}</span><strong>{option.count}</strong></li>)}</ul>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
-      <Testimonials />
-    </>
+  if (view === 'results') {
+    return (
+      <>
+        <section className="profile-panel">
+          {head('Results and feedback', `Self-reported and observational: these figures cannot show that the challenge caused any change. Groups smaller than ${minGroupSize} are withheld so no individual can be identified.`)}
+          <h3>Wellbeing: baseline compared with a check-in from Day 21 onwards</h3>
+          <p className="dashboard-note">Average scores out of 100 from the weighted wellbeing check-in (sleep 25%, mood 25%, energy and focus 20%, nutrition 20%, activity 10%), for participants who consented to progress tracking and answered both. Every eligible participant is included.</p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead><tr><th>Area</th><th>Responses</th><th>Baseline average</th><th>Later average</th></tr></thead>
+              <tbody>{wellbeing.map((row) => <tr key={row.key}><td>{row.label}</td><td>{row.responses}</td><td>{row.baseline ?? `Withheld (under ${minGroupSize})`}</td><td>{row.day30 ?? `Withheld (under ${minGroupSize})`}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </section>
+        <section className="profile-panel">
+          <h2>Final assessment answers</h2>
+          <p className="dashboard-note">{finalResponses} final assessments submitted. Questions with fewer than {minGroupSize} answers are hidden, and any option chosen by fewer than {minGroupSize} people is shown as “&lt;{minGroupSize}”.</p>
+          <div className="bc-admin-finals">
+            {finalSummary.map((question) => (
+              <div key={question.key}>
+                <h3>{question.label}</h3>
+                <p className="bc-small">{question.responses} answered · {question.notAnswered} skipped</p>
+                {question.responses < minGroupSize ? <p className="bc-small">Withheld — not enough responses yet.</p> : (
+                  <ul>{question.options.map((option) => <li key={option.option}><span>{option.option}</span><strong>{option.count}</strong></li>)}</ul>
+                )}
+              </div>
+            ))}
+          </div>
+          {exportNote}
+        </section>
+      </>
+    );
+  }
+
+  return (
+    <section className="profile-panel">
+      {head('Barcode Challenge overview', 'Live figures from the database. Select a figure to see more detail.')}
+      <div className="admin-overview-grid bc-admin-grid">
+        <Stat label="Registrations" value={totals.participants} onClick={() => go({ tab: 'barcode_participation' })} />
+        <Stat label="Active now" value={totals.activeNow} onClick={() => go({ tab: 'barcode_participation' })} />
+        <Stat label="Completed" value={totals.completed} onClick={() => go({ tab: 'barcode_checkins' })} />
+        <Stat label="Unique guide users" value={totals.uniqueDownloaders} onClick={() => go({ tab: 'barcode_guide' })} />
+        <Stat label="Baselines completed" value={totals.baselinesCompleted} detail={`${pct(rates.baseline)} of those due`} onClick={() => go({ tab: 'barcode_checkins' })} />
+        <Stat label="Assessments outstanding" value={totals.outstandingAssessments} onClick={() => go({ tab: 'barcode_checkins' })} />
+        <Stat label="Final assessments" value={totals.finalAssessments} detail={`${pct(rates.finalAssessment)} of those due`} onClick={() => go({ tab: 'barcode_results' })} />
+        <Stat label="Testimonials awaiting review" value={totals.testimonialsPending} onClick={() => go({ tab: 'testimonials', status: 'submitted' })} />
+      </div>
+      <WeeklyChart weeks={weekly} />
+      {exportNote}
+    </section>
   );
 }

@@ -4,7 +4,11 @@ import MemberDetail from './AdminQuestionnaireDetail';
 import { MemberProgress } from './AdminProgress';
 import SubmissionVersions, { submissionStatus } from './SubmissionView';
 import { CheckinCell, EmailCell, WelcomeCell } from './AdminMembers';
-import { ReminderDialog, StatusPill, formatDate, formatDateTime, formatDay, readJson } from './AdminUi';
+import { ReminderDialog, SaveStatus, StatusPill, formatDate, formatDateTime, formatDay, postJson, readJson } from './AdminUi';
+import AdminAvatar from './AdminAvatar';
+import { memberTypes } from '../../utils/member-types.mjs';
+import { formatMoney } from '../../utils/money.mjs';
+import { milestoneStates, progressSummary, statusLabels as challengeStatusLabels, ukToday } from '../../utils/barcode-challenge/schedule.mjs';
 import { submissionTitle } from '../../utils/progress-checkin.mjs';
 import { weekLabel } from '../../utils/progress-timeline.mjs';
 import {
@@ -32,7 +36,44 @@ function EmailHistory({ id }) {
 
 // One member's full admin record. Questionnaire answers are not part of
 // this page: "View form" opens them through the separate, logged views.
-export default function AdminMemberRecord({ id, onClose }) {
+const sourceLabels = { free: 'Free resource', purchase: 'Purchased', complimentary: 'Complimentary access', membership: 'Included with membership', course: 'Course access' };
+const orderTone = { paid: 'green', pending: 'amber', failed: 'red', expired: 'grey', refunded: 'grey', partially_refunded: 'amber', disputed: 'red' };
+const subTone = { active: 'green', trialing: 'blue', past_due: 'red', unpaid: 'red', canceled: 'grey', incomplete: 'amber', incomplete_expired: 'grey', paused: 'grey', expired: 'grey' };
+const milestoneTone = { done: 'green', due: 'amber', missed: 'red', upcoming: 'grey' };
+const milestoneText = { done: 'Completed', due: 'Open now', missed: 'Missed', upcoming: 'Upcoming' };
+
+function Section({ title, summary, open = false, children }) {
+  return (
+    <details className="profile-panel admin-details" open={open}>
+      <summary><h2>{title}</h2>{summary && <span>{summary}</span>}</summary>
+      <div className="admin-details__body">{children}</div>
+    </details>
+  );
+}
+
+function NoteForm({ memberId, onSaved }) {
+  const [text, setText] = useState('');
+  const [status, setStatus] = useState(null);
+  return (
+    <form className="note-form" onSubmit={async (event) => {
+      event.preventDefault();
+      setStatus({ text: 'Saving…', tone: 'blue' });
+      try {
+        await readJson(await postJson('/api/admin/progress', { action: 'note', member: memberId, submissionId: null, body: text }), 'The note could not be saved.');
+        setText('');
+        setStatus({ text: 'Private note saved.', tone: 'green' });
+        onSaved();
+      } catch (error) { setStatus({ text: error.message, tone: 'red' }); }
+    }}>
+      <label className="sr-only" htmlFor="private-note">Private note</label>
+      <textarea id="private-note" className="wq-input wq-textarea" value={text} maxLength={2000} onChange={(event) => setText(event.target.value)} placeholder="Private note (only visible to the team, never to the member)" />
+      <button className="member-button secondary" type="submit" disabled={!text.trim() || status?.text === 'Saving…'}>Add private note</button>
+      <SaveStatus status={status} />
+    </form>
+  );
+}
+
+export default function AdminMemberRecord({ id, onClose, onName, onNavigate, onChanged }) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const [view, setView] = useState(null);
   const [dialog, setDialog] = useState(null);
@@ -41,9 +82,9 @@ export default function AdminMemberRecord({ id, onClose }) {
   const load = useCallback(() => {
     fetch(`/api/admin/members?member=${encodeURIComponent(id)}`)
       .then((response) => readJson(response, 'This member could not be loaded.'))
-      .then((data) => setState({ loading: false, error: '', data }))
+      .then((data) => { setState({ loading: false, error: '', data }); onName?.(data.member.display_name || 'Member'); })
       .catch((error) => setState({ loading: false, error: error.message, data: null }));
-  }, [id]);
+  }, [id, onName]);
   useEffect(load, [load]);
 
   const openSubmission = async (submissionId) => {
@@ -63,7 +104,13 @@ export default function AdminMemberRecord({ id, onClose }) {
   if (state.loading) return <BrandLoader label="Loading member record…" />;
   if (state.error) return <div className="admin-progress"><section className="profile-panel"><button className="text-button" type="button" onClick={onClose}>← Back to members</button><p className="onboarding-error" role="alert">{state.error}</p></section></div>;
 
-  const { member, submissions, consent, optionalSections, emails, referrals, referredBy, progress, timeline, emailDelivery } = state.data;
+  const { member, submissions, consent, optionalSections, emails, referrals, referredBy, progress, timeline, emailDelivery, library, orders, subscriptions, challenge, notes, messages, live } = state.data;
+  const today = ukToday();
+  const checkinDates = submissions.filter((row) => row.form_type === 'weekly_checkin' && row.revision_number === 0).map((row) => row.entry_date || String(row.submitted_at).slice(0, 10));
+  const challengeState = challenge ? progressSummary(challenge, today) : null;
+  const challengeMilestones = challenge?.start_date && challenge.status !== 'withdrawn' ? milestoneStates(challenge.start_date, today, { baselineDone: Boolean(progress.baseline), checkinDates, finalDone: Boolean(challenge.final_assessment_at) }) : [];
+  const stripeBase = `https://dashboard.stripe.com/${live ? '' : 'test/'}`;
+
   const roots = submissions.filter((row) => row.revision_number === 0);
   const versions = (row) => submissions.filter((item) => item.root_id === row.id).length;
   const forms = [
@@ -77,27 +124,27 @@ export default function AdminMemberRecord({ id, onClose }) {
   const statusText = { completed: 'Completed', in_progress: 'In progress', not_started: 'Not started', not_applicable: 'Not applicable', baseline_needed: 'Not recorded yet' };
 
   return (
-    <div className="admin-progress">
+    <div className="admin-progress admin-record">
       <section className="profile-panel">
-        <button className="text-button" type="button" onClick={onClose}>← Back to members</button>
-        <div className="admin-panel-head">
-          <h2>{member.display_name || 'Member'}</h2>
+        <button className="text-button" type="button" onClick={onClose}>← Back to all members</button>
+        <div className="admin-record__head">
+          <AdminAvatar id={member.id} name={member.display_name} hasPhoto={Boolean(member.avatar_updated_at)} size="md" />
+          <div>
+            <h2>{member.display_name || 'Member'}</h2>
+            <p className="admin-wrap">{member.email || 'No email on record'} · Member ID <code>{member.id}</code></p>
+          </div>
           <button className="member-button secondary" type="button" onClick={load}>Refresh</button>
         </div>
-        <h3>Member profile</h3>
+        <h3>Member overview</h3>
         <dl className="submission-meta">
-          <div><dt>Email</dt><dd>{member.email || '—'}</dd></div>
-          <div><dt>Registered</dt><dd>{formatDate(member.signed_up_at)}</dd></div>
-          <div><dt>Account</dt><dd>{member.email_verified ? <StatusPill tone="green">Email verified{member.email_verified_at ? ` ${formatDate(member.email_verified_at)}` : ''}</StatusPill> : <StatusPill tone="grey">Email not verified</StatusPill>} {member.identity_missing && <StatusPill tone="red">No Identity account</StatusPill>}</dd></div>
-          <div><dt>Membership</dt><dd>{member.membership_status}</dd></div>
-          <div><dt>Welcome questionnaire</dt><dd><WelcomeCell member={member} /></dd></div>
-          <div><dt>Weekly check-in</dt><dd><CheckinCell member={member} /></dd></div>
+          <div><dt>Date joined</dt><dd>{formatDate(member.signed_up_at)}</dd></div>
+          <div><dt>Account status</dt><dd>{member.email_verified ? <StatusPill tone="green">Email verified{member.email_verified_at ? ` ${formatDate(member.email_verified_at)}` : ''}</StatusPill> : <StatusPill tone="amber">Email not verified</StatusPill>} {member.identity_missing && <StatusPill tone="red">No Identity account</StatusPill>} <StatusPill tone={member.membership_status === 'active' ? 'blue' : 'grey'}>{`Membership ${member.membership_status}`}</StatusPill></dd></div>
+          <div><dt>Membership type (profile label)</dt><dd>{memberTypes[member.member_type]}</dd></div>
+          <div><dt>Paid subscription (Stripe)</dt><dd>{member.subscription.state === 'none' ? 'None' : `${member.subscription.plan} · ${member.subscription.status}${member.subscription.cancel_at_period_end ? ' · cancels at period end' : ''}`}</dd></div>
+          <div><dt>Last recorded activity</dt><dd>{formatDateTime(member.last_activity_at)}{member.active ? ' · active in the last 30 days' : ''}</dd></div>
           <div><dt>Marketing emails</dt><dd>{member.marketing_consent ? 'Opted in' : 'Not opted in'}</dd></div>
           <div><dt>Reminder emails</dt><dd>{member.reminders_paused ? <StatusPill tone="grey">Turned off by member</StatusPill> : 'On'}{member.email_suppressed && <> <StatusPill tone="red">Address suppressed</StatusPill></>}</dd></div>
-          <div><dt>Progress tracking consent</dt><dd>{consentLabel(consent.progress_tracking)}</dd></div>
-          <div><dt>Health information consent</dt><dd>{consentLabel(consent.health_information)}</dd></div>
-          <div><dt>Last activity</dt><dd>{formatDate(member.last_activity_at)}{member.active ? ' · active' : ''}</dd></div>
-          <div><dt>Last email</dt><dd><EmailCell member={member} /></dd></div>
+          <div><dt>Messages</dt><dd>{messages ? `${messages.total} sent · ${messages.unread} unread${messages.support ? ` · ${messages.support} support ${messages.support === 1 ? 'request' : 'requests'}` : ''}` : '—'}</dd></div>
           {referredBy && <div><dt>Referred by</dt><dd>{referredBy.referrer_name || 'A member'} ({referredBy.attributed_by === 'token' ? 'invitation link' : 'matching email'})</dd></div>}
         </dl>
         <div className="card-actions">
@@ -114,8 +161,7 @@ export default function AdminMemberRecord({ id, onClose }) {
         {view?.type === 'error' && <p className="onboarding-error" role="alert">{view.error}</p>}
       </section>
 
-      <section className="profile-panel">
-        <h2>Forms &amp; questionnaires</h2>
+      <Section title="Forms &amp; questionnaires" summary={`Welcome: ${statusText[member.welcome_status] || member.welcome_status} · optional sections: ${member.optional_progress === 'all' ? 'all saved' : member.optional_progress === 'partial' ? 'some saved' : member.optional_progress === 'none' ? 'none saved' : 'not applicable'}`} open>
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead><tr><th>Form</th><th>Requested</th><th>Due</th><th>Completed</th><th>Status</th><th>Versions</th><th><span className="sr-only">Actions</span></th></tr></thead>
@@ -147,10 +193,9 @@ export default function AdminMemberRecord({ id, onClose }) {
           </table>
         </div>
         <p className="settings-note">Only the first welcome page is required. Optional sections are never marked overdue. Health answers are only held where the member gave explicit consent, and every form view is recorded.</p>
-      </section>
+      </Section>
 
-      <section className="profile-panel">
-        <h2>Weekly progress</h2>
+      <Section title="Weekly progress" summary={progress.baseline ? `${member.checkins} check-ins · next due ${member.next_due ? formatDay(member.next_due) : '—'}` : 'No baseline yet'}>
         {progress.baseline ? (
           <>
             <dl className="submission-meta">
@@ -179,10 +224,106 @@ export default function AdminMemberRecord({ id, onClose }) {
             <p className="settings-note">Scores are shown exactly as calculated under their stored scoring version ({progress.scoringVersion}); nothing is recalculated.</p>
           </>
         ) : <p>{progress.consent.given ? 'Progress tracking is on, but the baseline has not been recorded yet.' : 'This member has not turned on progress tracking.'}</p>}
-      </section>
+      </Section>
 
-      <section className="profile-panel">
-        <h2>Referrals</h2>
+      <Section title="Barcode Challenge" summary={challenge ? challengeStatusLabels[challengeState.status] : 'Not registered'}>
+        {!challenge ? <p>This member has not registered for the 30-Day Barcode Challenge.</p> : (
+          <>
+            <dl className="submission-meta">
+              <div><dt>Registration</dt><dd>{formatDateTime(challenge.registered_at)}</dd></div>
+              <div><dt>Status</dt><dd>{challengeStatusLabels[challengeState.status]}</dd></div>
+              <div><dt>Chosen start date</dt><dd>{challenge.start_date ? formatDay(challenge.start_date) : 'Not chosen yet'}</dd></div>
+              <div><dt>Current stage</dt><dd>{challengeState.status === 'active' ? `Day ${challengeState.day} of 30` : challengeState.status === 'scheduled' ? `Starts in ${challengeState.daysUntilStart} ${challengeState.daysUntilStart === 1 ? 'day' : 'days'}` : '—'}</dd></div>
+              <div><dt>Guide activity</dt><dd>{challenge.guideDownloads} downloads · {challenge.guideViews} views{challenge.lastGuideAt ? ` · last ${formatDate(challenge.lastGuideAt)}` : ''}</dd></div>
+              <div><dt>Completion</dt><dd>{challenge.completed_at ? `Completed ${formatDate(challenge.completed_at)}` : challenge.withdrawn_at ? `Withdrew ${formatDate(challenge.withdrawn_at)}` : 'Not completed'}</dd></div>
+              <div><dt>Final assessment</dt><dd>{challenge.final_assessment_at ? `Submitted ${formatDate(challenge.final_assessment_at)}` : 'Not submitted'}</dd></div>
+              <div><dt>Certificate</dt><dd>{challenge.certificateDownloads ? `Downloaded ${challenge.certificateDownloads} ${challenge.certificateDownloads === 1 ? 'time' : 'times'}` : challenge.completed_at ? 'Available, not downloaded yet' : 'Not available yet'}</dd></div>
+            </dl>
+            {challengeMilestones.length > 0 && (
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead><tr><th>Assessment</th><th>Date</th><th>Status</th></tr></thead>
+                  <tbody>{challengeMilestones.map((item) => <tr key={item.key}><td>{item.label}</td><td>{item.date ? formatDay(item.date) : '—'}</td><td><StatusPill tone={milestoneTone[item.state]}>{milestoneText[item.state]}</StatusPill></td></tr>)}</tbody>
+                </table>
+              </div>
+            )}
+            <p className="settings-note">Only content-free participation facts are shown. Wellbeing answers stay behind the separate, logged form views.</p>
+          </>
+        )}
+      </Section>
+
+      <Section title="Personal library" summary={`${library.filter((item) => !item.revoked_at).length} resources`}>
+        {library.length ? (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead><tr><th>Resource</th><th>Access</th><th>Granted</th><th>Expiry</th><th>Licence reference</th></tr></thead>
+              <tbody>{library.map((item) => (
+                <tr key={item.id}>
+                  <td>{item.title || item.product}</td>
+                  <td><StatusPill tone={item.revoked_at ? 'grey' : 'green'}>{sourceLabels[item.source] || item.source}</StatusPill>{item.revoked_at && <small>Revoked {formatDate(item.revoked_at)}</small>}{item.reason && <small>{item.reason}</small>}</td>
+                  <td>{formatDate(item.granted_at)}</td>
+                  <td>{item.expires_at ? formatDate(item.expires_at) : 'No expiry'}</td>
+                  <td><code className="admin-wrap">{item.reference || '—'}</code></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <p>No guides or resources in this member’s library yet.</p>}
+        <p className="settings-note">Resources included with an active membership appear in the member’s library automatically and are not listed as separate grants.</p>
+      </Section>
+
+      <Section title="Purchases &amp; membership" summary={`${orders.length} ${orders.length === 1 ? 'order' : 'orders'} · ${subscriptions.length} ${subscriptions.length === 1 ? 'subscription' : 'subscriptions'}`}>
+        {!live && <p className="dashboard-note">Test environment: these are Stripe sandbox records.</p>}
+        <h3>Orders</h3>
+        {orders.length ? (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead><tr><th>Product</th><th>Ordered</th><th>Payment</th><th>Amount</th><th>Refunded</th><th>Stripe</th></tr></thead>
+              <tbody>{orders.map((order) => (
+                <tr key={order.id}>
+                  <td>{order.title}<small>One-off purchase</small></td>
+                  <td>{formatDateTime(order.created_at)}</td>
+                  <td><StatusPill tone={orderTone[order.state]}>{order.state.replace('_', ' ')}</StatusPill>{order.paid_at && <small>Paid {formatDate(order.paid_at)}</small>}</td>
+                  <td>{formatMoney(order.amount, order.currency)}</td>
+                  <td>{order.refunded ? formatMoney(order.refunded, order.currency) : '—'}</td>
+                  <td>{order.payment_intent ? <a href={`${stripeBase}payments/${order.payment_intent}`} target="_blank" rel="noreferrer">Open in Stripe</a> : '—'}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <p>No orders.</p>}
+        <h3>Subscriptions</h3>
+        {subscriptions.length ? subscriptions.map((item) => (
+          <div key={item.id} className="admin-subcard">
+            <p><strong>{item.plan_name}</strong> · <StatusPill tone={subTone[item.status]}>{item.status.replace('_', ' ')}</StatusPill> · {formatMoney(item.amount, item.currency)} per {item.billing_interval}</p>
+            <p className="settings-note">Started {formatDate(item.started_at || item.created_at)}{item.current_period_end ? ` · ${item.cancel_at_period_end ? 'ends' : 'renews'} ${formatDate(item.current_period_end)}` : ''}{item.canceled_at ? ` · cancelled ${formatDate(item.canceled_at)}` : ''}{item.ended_at ? ` · ended ${formatDate(item.ended_at)}` : ''}{item.stripe_subscription && <> · <a href={`${stripeBase}subscriptions/${item.stripe_subscription}`} target="_blank" rel="noreferrer">Open in Stripe</a></>}</p>
+            {item.invoices.length > 0 && <ul className="admin-history">{item.invoices.map((invoice) => <li key={invoice.id}>{invoice.number || 'Invoice'} · {invoice.status} · {formatMoney(invoice.amount_paid, invoice.currency)}{invoice.amount_refunded ? ` · refunded ${formatMoney(invoice.amount_refunded, invoice.currency)}` : ''} · {formatDate(invoice.paid_at)}</li>)}</ul>}
+          </div>
+        )) : <p>No paid subscriptions.</p>}
+        <p className="settings-note">Refunds and cancellations are made from Orders and sales or Subscriptions, with a confirmation step.</p>
+      </Section>
+
+      <Section title="Communications" summary={`${emails.length} ${emails.length === 1 ? 'email' : 'emails'}${messages?.unread ? ` · ${messages.unread} unread messages` : ''}`}>
+        {messages?.total > 0 && onNavigate && <p><button className="text-button inline" type="button" onClick={() => onNavigate({ tab: 'messages', status: messages.unread ? 'new' : '' })}>Open messages ({messages.unread} unread)</button></p>}
+        {emails.length ? (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead><tr><th>Email</th><th>Requested</th><th>Status</th><th>Detail</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody>{emails.map((item) => (
+                <tr key={item.id}>
+                  <td>{kindLabels[item.kind] || item.kind}<small>Template {item.template_version}</small></td>
+                  <td>{formatDateTime(item.created_at)}</td>
+                  <td><StatusPill tone={emailStatusTone[item.status]}>{emailStatusLabels[item.status]}</StatusPill></td>
+                  <td>{item.last_error || (item.sent_at ? `Accepted ${formatDateTime(item.sent_at)}` : '—')}{openEmail === item.id && <EmailHistory id={item.id} />}</td>
+                  <td><button className="text-button" type="button" onClick={() => setOpenEmail(openEmail === item.id ? '' : item.id)}>{openEmail === item.id ? 'Hide history' : 'View history'}</button></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <p>No emails have been sent to this member.</p>}
+      </Section>
+
+      <Section title="Referrals" summary={`${referrals.length} invited${referredBy ? ' · was referred' : ''}`}>
         {referrals.length ? (
           <div className="admin-table-wrap">
             <table className="admin-table">
@@ -202,36 +343,28 @@ export default function AdminMemberRecord({ id, onClose }) {
             </table>
           </div>
         ) : <p>This member has not referred anyone yet.</p>}
-      </section>
+      </Section>
 
-      <section className="profile-panel">
-        <h2>Communication history</h2>
-        {emails.length ? (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead><tr><th>Email</th><th>Requested</th><th>Status</th><th>Detail</th><th><span className="sr-only">Actions</span></th></tr></thead>
-              <tbody>{emails.map((item) => (
-                <tr key={item.id}>
-                  <td>{kindLabels[item.kind] || item.kind}<small>Template {item.template_version}</small></td>
-                  <td>{formatDateTime(item.created_at)}</td>
-                  <td><StatusPill tone={emailStatusTone[item.status]}>{emailStatusLabels[item.status]}</StatusPill></td>
-                  <td>{item.last_error || (item.sent_at ? `Accepted ${formatDateTime(item.sent_at)}` : '—')}{openEmail === item.id && <EmailHistory id={item.id} />}</td>
-                  <td><button className="text-button" type="button" onClick={() => setOpenEmail(openEmail === item.id ? '' : item.id)}>{openEmail === item.id ? 'Hide history' : 'View history'}</button></td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-        ) : <p>No emails have been sent to this member.</p>}
-        <h3>Activity timeline</h3>
+      <Section title="Internal notes" summary={`${notes.length} private ${notes.length === 1 ? 'note' : 'notes'}`}>
+        {notes.length ? (
+          <ul className="admin-notes">{notes.map((note) => (
+            <li key={note.id}><p>{note.body}</p><small>{formatDateTime(note.created_at)} · {note.author_name || 'Admin'}{note.submission_id ? ' · on a check-in' : ''}</small></li>
+          ))}</ul>
+        ) : <p>No private notes yet.</p>}
+        <NoteForm memberId={id} onSaved={load} />
+        <p className="settings-note">Private notes are only visible to authorised admins, cannot be edited after saving, and each one is recorded in the audit history.</p>
+      </Section>
+
+      <Section title="Activity history" summary={`${timeline.length} events`}>
         {timeline.length ? (
           <ol className="admin-timeline">{timeline.map((event, index) => (
             <li key={`${event.at}-${index}`} className={`is-${event.type}`}><time dateTime={event.at}>{formatDateTime(event.at)}</time> {event.label}</li>
           ))}</ol>
         ) : <p>No activity recorded yet.</p>}
         <p className="settings-note">The timeline never shows questionnaire answers.</p>
-      </section>
+      </Section>
 
-      {dialog && <ReminderDialog type={dialog.type} members={dialog.members} onClose={() => setDialog(null)} onSent={load} />}
+      {dialog && <ReminderDialog type={dialog.type} members={dialog.members} onClose={() => setDialog(null)} onSent={() => { load(); onChanged?.(); }} />}
     </div>
   );
 }

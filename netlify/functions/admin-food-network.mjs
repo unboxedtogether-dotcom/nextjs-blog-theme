@@ -182,14 +182,27 @@ export default async function adminFoodNetwork(request) {
       if (!supplier) return fail('Supplier not found.', 404);
       return ok({ supplier: { ...supplier, photos: supplier.photo_keys.map((key) => ({ key, url: adminPhoto(key) })), logo: supplier.logo_key ? adminPhoto(supplier.logo_key) : null }, notes: await notes('supplier_id', supplierId) });
     }
-    const [applications, suppliers, criteria] = await Promise.all([
-      q(`SELECT id, kind, status, business_name, categories, location, postal_code, submitted_at, updated_at, supplier_id
-         FROM supplier_applications ORDER BY (status IN ('submitted', 'under_review', 'info_requested')) DESC, submitted_at DESC LIMIT 500`),
+    // Applications are paged (open ones first) so none are silently cut off.
+    const openOnly = url.searchParams.get('status') === 'open';
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const size = 50;
+    const [applications, suppliers, criteria, [appCounts]] = await Promise.all([
+      q(`SELECT id, kind, status, business_name, categories, location, postal_code, submitted_at, updated_at, supplier_id, COUNT(*) OVER () AS total_rows
+         FROM supplier_applications WHERE NOT $1 OR status IN ('submitted', 'under_review', 'info_requested')
+         ORDER BY (status IN ('submitted', 'under_review', 'info_requested')) DESC, submitted_at DESC LIMIT $2 OFFSET $3`, [openOnly, size, (page - 1) * size]),
       q(`SELECT id, slug, business_name, categories, town, postal_code, status, latitude IS NOT NULL AS has_location, location_verified,
-           last_reviewed_at, updated_at FROM food_suppliers ORDER BY business_name LIMIT 1000`),
+           last_reviewed_at, updated_at, COUNT(*) OVER () AS total_rows FROM food_suppliers ORDER BY business_name LIMIT 1000`),
       loadCriteria(),
+      q("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status IN ('submitted', 'under_review', 'info_requested'))::int AS open FROM supplier_applications"),
     ]);
-    return ok({ applications, suppliers, criteria });
+    const total = applications[0] ? Number(applications[0].total_rows) : 0;
+    return ok({
+      applications: applications.map(({ total_rows: _ignored, ...row }) => row),
+      applicationPages: { total, page, pages: Math.max(1, Math.ceil(total / size)), counts: appCounts },
+      suppliers: suppliers.map(({ total_rows: _ignored, ...row }) => row),
+      supplierTotal: suppliers[0] ? Number(suppliers[0].total_rows) : 0,
+      criteria,
+    });
   }
 
   verifyRequestOrigin(request);

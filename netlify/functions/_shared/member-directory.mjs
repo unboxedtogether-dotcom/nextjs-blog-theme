@@ -1,8 +1,10 @@
 import { getDatabase } from '@netlify/database';
 import { SCORING_VERSION } from '../../../utils/progress-checkin.mjs';
 import {
-  REMINDER_GAP_DAYS, checkinSchedule, optionalStatus, reminderEligibility, reminderKey, reminderTemplates, welcomeStatus,
+  REMINDER_GAP_DAYS, checkinSchedule, emailStatusSummary, optionalProgress, optionalStatus, referralMilestoneCounts, reminderEligibility, reminderKey, reminderTemplates, welcomeStatus,
 } from '../../../utils/member-status.mjs';
+import { resolveMemberType } from '../../../utils/member-types.mjs';
+import { CHALLENGE_ID, effectiveStatus, ukToday } from '../../../utils/barcode-challenge/schedule.mjs';
 import { deliverQueuedEmails, emailDeliveryConfigured, queueEmail, suppressedAddresses } from './email.mjs';
 import { logAdminAccess, withMemberAccess } from './member-access.mjs';
 
@@ -91,6 +93,59 @@ async function loadReferralCounts() {
   return new Map(rows.map((row) => [row.referrer_user_id, row]));
 }
 
+export const isLiveEnvironment = () => process.env.CONTEXT === 'production';
+
+// Membership, payments, challenge and library facts per member, read as the
+// table owner (these tables are outside the member RLS role). Only the
+// current environment's Stripe records count: sandbox test subscriptions
+// never appear as real paid members on the live site, and vice versa.
+async function loadMemberExtras(live) {
+  const [subscriptions, challenge, guide, library, orders, admins, referred] = await Promise.all([
+    db.sql`
+      SELECT DISTINCT ON (s.user_id) s.user_id, s.status, s.cancel_at_period_end, s.current_period_end, mp.name AS plan_name
+      FROM membership_subscriptions s JOIN membership_plans mp ON mp.slug = s.plan
+      WHERE s.livemode = ${live} AND s.status NOT IN ('pending')
+      ORDER BY s.user_id, (s.status IN ('active', 'trialing', 'past_due')) DESC, s.created_at DESC
+    `,
+    db.sql`
+      SELECT user_id, status, start_date::text AS start_date, registered_at, completed_at, final_assessment_at
+      FROM challenge_participants WHERE challenge_id = ${CHALLENGE_ID}
+    `,
+    db.sql`
+      SELECT user_id, COUNT(*) FILTER (WHERE event_type = 'guide_downloaded')::int AS downloads,
+        COUNT(*) FILTER (WHERE event_type = 'guide_viewed')::int AS views, MAX(created_at) AS last_at
+      FROM challenge_events WHERE challenge_id = ${CHALLENGE_ID} AND event_type IN ('guide_downloaded', 'guide_viewed')
+      GROUP BY user_id
+    `,
+    db.sql`
+      SELECT user_id, ARRAY_AGG(DISTINCT product) AS products, ARRAY_AGG(DISTINCT source) AS sources
+      FROM education_entitlements WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())
+      GROUP BY user_id
+    `,
+    db.sql`SELECT user_id, COUNT(*) FILTER (WHERE paid_at IS NOT NULL)::int AS paid FROM education_orders WHERE livemode = ${live} GROUP BY user_id`,
+    db.sql`SELECT user_id, role FROM member_admins WHERE user_id IS NOT NULL`,
+    db.sql`SELECT registered_user_id FROM member_referrals WHERE registered_user_id IS NOT NULL`,
+  ]);
+  const byUser = (rows) => new Map(rows.map((row) => [row.user_id, row]));
+  return {
+    subscriptions: byUser(subscriptions),
+    challenge: byUser(challenge),
+    guide: byUser(guide),
+    library: byUser(library),
+    orders: byUser(orders),
+    admins: new Map(admins.map((row) => [row.user_id, row.role])),
+    referred: new Set(referred.map((row) => row.registered_user_id)),
+  };
+}
+
+const activeSubscription = (status) => ['active', 'trialing', 'past_due'].includes(status);
+export function subscriptionState(row) {
+  if (!row) return 'none';
+  if (row.status === 'past_due' || row.status === 'unpaid' || row.status === 'incomplete') return 'problem';
+  if (activeSubscription(row.status)) return row.cancel_at_period_end ? 'cancelling' : 'active';
+  return 'ended';
+}
+
 // Rows run through the restricted role as an authorised admin, so RLS still
 // applies to every member record read here.
 const memberSql = `
@@ -108,7 +163,7 @@ const memberSql = `
     WHERE consent_type = 'progress_tracking' AND ($2::text IS NULL OR user_id = $2) ORDER BY user_id, recorded_at DESC
   )
   SELECT p.id, p.display_name, p.account_email, w.answers->>'email' AS welcome_email, p.membership_status, p.created_at, p.created_via,
-    p.email_verified_at, p.welcome_started_at, p.reminder_emails_paused_at, p.marketing_consent, p.membership_tier,
+    p.email_verified_at, p.welcome_started_at, p.reminder_emails_paused_at, p.marketing_consent, p.membership_tier, p.is_moderator, p.avatar_updated_at,
     wk.start::text AS current_week_start, wk.today::text AS today,
     b.baseline_date::text AS baseline_date, b.reporting_week_start::text AS baseline_week_start,
     ((wk.start - b.reporting_week_start) / 7)::int AS weeks_since,
@@ -154,9 +209,9 @@ const memberSql = `
  * reach, are read as the table owner before and after that transaction,
  * never inside it. `log` runs inside the transaction to audit the read.
  */
-export async function loadMembers(adminId, { accounts = null, memberId = null, now = Date.now(), log = null } = {}) {
-  const emailState = await loadEmailState();
-  const referrals = await loadReferralCounts();
+export async function loadMembers(adminId, { accounts = null, memberId = null, now = Date.now(), log = null, live = isLiveEnvironment() } = {}) {
+  const [emailState, referrals, extras] = await Promise.all([loadEmailState(), loadReferralCounts(), loadMemberExtras(live)]);
+  const today = ukToday(new Date(now));
   const rows = await withMemberAccess(adminId, async (query) => {
     if (log) await log(query);
     return query(memberSql, [SCORING_VERSION, memberId]);
@@ -204,6 +259,15 @@ export async function loadMembers(adminId, { accounts = null, memberId = null, n
       last_email: mail.last,
       referrals: referral?.total || 0,
       referrals_registered: referral?.registered || 0,
+      was_referred: extras.referred.has(row.id),
+      optional_progress: row.welcome_completed_at ? optionalProgress(row.optional_sections) : 'not_applicable',
+      member_type: resolveMemberType({ membershipTier: row.membership_tier, isModerator: row.is_moderator, adminRole: extras.admins.get(row.id) || null }),
+      subscription: subscriptionSummary(extras.subscriptions.get(row.id)),
+      challenge: challengeSummary(extras.challenge.get(row.id), today),
+      guide: extras.guide.get(row.id) ? { downloads: extras.guide.get(row.id).downloads, views: extras.guide.get(row.id).views, last_at: extras.guide.get(row.id).last_at } : null,
+      products: extras.library.get(row.id)?.products || [],
+      access_sources: extras.library.get(row.id)?.sources || [],
+      paid_orders: extras.orders.get(row.id)?.paid || 0,
     };
   });
   const suppressed = await suppressedAddresses(members.map((member) => member.email));
@@ -221,6 +285,16 @@ export async function loadMembers(adminId, { accounts = null, memberId = null, n
   return members;
 }
 
+function subscriptionSummary(row) {
+  if (!row) return { state: 'none', status: null, plan: null, period_end: null };
+  return { state: subscriptionState(row), status: row.status, plan: row.plan_name, period_end: row.current_period_end, cancel_at_period_end: row.cancel_at_period_end };
+}
+
+function challengeSummary(row, today) {
+  if (!row) return { status: 'none', start_date: null, registered_at: null };
+  return { status: effectiveStatus(row, today), start_date: row.start_date, registered_at: row.registered_at, completed_at: row.completed_at, final_assessment_at: row.final_assessment_at };
+}
+
 // A reminder went out more than two days ago and the thing it was about is still not done.
 function noResponse(member, now) {
   const waited = (reminder) => reminder && ['sent', 'delivered'].includes(reminder.status) && now - new Date(reminder.at).getTime() > 2 * DAY;
@@ -232,20 +306,32 @@ function noResponse(member, now) {
 
 const within = (value, days, now) => value && new Date(value).getTime() >= now - days * DAY;
 
-// Filters behind each overview card and the member table's status menu.
+// Filters behind each dashboard card and the member table's status menu.
+// "new_week" and "new_month" are rolling periods (the last 7 and 30 days,
+// including today) and are labelled that way everywhere.
 export const memberFilters = {
   all: () => true,
   new_week: (m, now) => within(m.signed_up_at, 7, now),
   new_month: (m, now) => within(m.signed_up_at, 30, now),
   unverified: (m) => !m.email_verified,
+  verified: (m) => m.email_verified,
+  // Verified members who have not finished the required welcome page yet.
   awaiting_onboarding: (m) => m.email_verified && m.welcome_status !== 'completed',
+  // Kept for older links: onboarding is complete when the welcome form is.
   onboarded: (m) => m.welcome_status === 'completed',
   active: (m) => m.active,
+  inactive: (m) => !m.active,
   checking_in: (m) => m.stage === 'checking_in',
   welcome_completed: (m) => m.welcome_status === 'completed',
   welcome_outstanding: (m) => m.welcome_status !== 'completed',
+  welcome_not_started: (m) => m.welcome_status === 'not_started',
   welcome_in_progress: (m) => m.welcome_status === 'in_progress',
-  optional_completed: (m) => m.optional_sections > 0,
+  // Optional sections only apply once the required page is done, and are never overdue.
+  optional_none: (m) => m.optional_progress === 'none',
+  optional_partial: (m) => m.optional_progress === 'partial',
+  optional_completed: (m) => m.optional_progress === 'all',
+  progress_tracking: (m) => m.progress_consent,
+  has_checkins: (m) => m.checkins > 0,
   checkin_completed: (m) => m.checkin_status === 'completed',
   checkin_due: (m) => m.checkin_status === 'due' || m.checkin_status === 'due_today',
   checkin_overdue: (m) => m.checkin_status === 'overdue',
@@ -253,12 +339,43 @@ export const memberFilters = {
   baseline_needed: (m) => m.checkin_status === 'baseline_needed',
   no_response: (m) => m.no_response,
   has_referrals: (m) => m.referrals > 0,
+  was_referred: (m) => m.was_referred,
   email_problem: (m) => Boolean(m.last_email && ['failed', 'bounced', 'complained'].includes(m.last_email.status)) || m.email_suppressed,
   reminders_paused: (m) => m.reminders_paused,
+  can_remind_any: (m) => Object.values(m.can_remind).some(Boolean),
   can_remind_welcome: (m) => m.can_remind.welcome,
   can_remind_checkin: (m) => m.can_remind.checkin,
   can_remind_baseline: (m) => m.can_remind.baseline,
+  challenge_any: (m) => m.challenge.status !== 'none',
+  guide_users: (m) => Boolean(m.guide),
+  paid_subscription: (m) => ['active', 'cancelling', 'problem'].includes(m.subscription.state),
+  has_purchases: (m) => m.paid_orders > 0,
 };
+
+// Extra, combinable filters for the member search panel.
+const advancedFilters = {
+  type: (m, value) => m.member_type === value,
+  subscription: (m, value) => m.subscription.state === value,
+  challenge: (m, value) => (value === 'any' ? m.challenge.status !== 'none' : m.challenge.status === value),
+  guide: (m, value) => (value === 'yes' ? Boolean(m.guide) : !m.guide),
+  product: (m, value) => m.products.includes(value),
+  verified: (m, value) => (value === 'yes' ? m.email_verified : !m.email_verified),
+  welcome: (m, value) => m.welcome_status === value,
+  progress: (m, value) => (value === 'tracking' ? m.progress_consent : !m.progress_consent),
+  referral: (m, value) => (value === 'referred_others' ? m.referrals > 0 : value === 'was_referred' ? m.was_referred : true),
+  activity: (m, value, now) => {
+    const at = m.last_activity_at ? new Date(m.last_activity_at).getTime() : 0;
+    if (value === 'active_7') return at >= now - 7 * DAY;
+    if (value === 'active_30') return at >= now - 30 * DAY;
+    if (value === 'inactive_30') return at < now - 30 * DAY;
+    if (value === 'inactive_90') return at < now - 90 * DAY;
+    return true;
+  },
+  reminder: (m, value) => (value === 'any' ? Object.values(m.can_remind).some(Boolean) : Boolean(m.can_remind[value])),
+  joined_from: (m, value) => !value || (m.signed_up_at && new Date(m.signed_up_at) >= new Date(`${value}T00:00:00Z`)),
+  joined_to: (m, value) => !value || (m.signed_up_at && new Date(m.signed_up_at) < new Date(Date.parse(`${value}T00:00:00Z`) + DAY)),
+};
+export const advancedFilterKeys = Object.keys(advancedFilters);
 
 const sorters = {
   joined_desc: (a, b) => new Date(b.signed_up_at) - new Date(a.signed_up_at),
@@ -269,14 +386,18 @@ const sorters = {
   name_asc: (a, b) => (a.display_name || '').localeCompare(b.display_name || '', 'en-GB'),
 };
 
-export function filterMembers(members, { q = '', filter = 'all', sort = 'joined_desc', page = 1, pageSize = 25, now = Date.now() } = {}) {
+// Search, filters, sorting and paging all run on the server over every
+// member, so totals are always complete and only one page reaches the browser.
+export function filterMembers(members, { q = '', filter = 'all', sort = 'joined_desc', page = 1, pageSize = 25, now = Date.now(), ...advanced } = {}) {
   const term = String(q).trim().toLowerCase().slice(0, 100);
   const test = memberFilters[filter] || memberFilters.all;
+  const extra = Object.entries(advanced).filter(([key, value]) => advancedFilters[key] && value);
   const matched = members
     .filter((member) => test(member, now))
-    .filter((member) => !term || `${member.display_name || ''} ${member.email || ''}`.toLowerCase().includes(term))
+    .filter((member) => extra.every(([key, value]) => advancedFilters[key](member, value, now)))
+    .filter((member) => !term || `${member.display_name || ''} ${member.email || ''} ${member.id}`.toLowerCase().includes(term))
     .sort(sorters[sort] || sorters.joined_desc);
-  const size = Math.min(100, Math.max(5, Number(pageSize) || 25));
+  const size = pageSize === Infinity ? Math.max(1, matched.length) : Math.min(100, Math.max(5, Number(pageSize) || 25));
   const pages = Math.max(1, Math.ceil(matched.length / size));
   const current = Math.min(pages, Math.max(1, Number(page) || 1));
   return { total: matched.length, page: current, pages, pageSize: size, members: matched.slice((current - 1) * size, current * size) };
@@ -300,7 +421,13 @@ export function summariseMembers(members, accounts, now = Date.now()) {
     welcomeNotStarted: members.filter((member) => member.welcome_status === 'not_started').length,
     welcomeOutstanding: count('welcome_outstanding'),
     welcomeInProgress: count('welcome_in_progress'),
+    // All three optional sections saved, some saved, or none (welcome form completed only).
     optionalCompleted: count('optional_completed'),
+    optionalPartial: count('optional_partial'),
+    optionalNone: count('optional_none'),
+    withCheckins: count('has_checkins'),
+    remindAny: count('can_remind_any'),
+    progressTracking: count('progress_tracking'),
     baselines: members.filter((member) => member.baseline_date).length,
     baselineNeeded: count('baseline_needed'),
     checkinsCompleted: members.reduce((total, member) => total + member.checkins, 0),
@@ -318,32 +445,47 @@ export function summariseMembers(members, accounts, now = Date.now()) {
   };
 }
 
-// Communication and referral figures for the overview, straight from the outbox and referral tables.
-export async function communicationSummary(adminId, members) {
-  const [outbox] = await db.sql`
-    SELECT COUNT(*) FILTER (WHERE status IN ('queued', 'sending'))::int AS awaiting,
-      COUNT(*) FILTER (WHERE status IN ('sent', 'delivered', 'delayed'))::int AS accepted,
-      COUNT(*) FILTER (WHERE status = 'delivered')::int AS delivered,
-      COUNT(*) FILTER (WHERE status IN ('failed', 'bounced', 'complained'))::int AS failures,
-      COUNT(*) FILTER (WHERE status = 'bounced')::int AS bounced,
-      COUNT(*) FILTER (WHERE kind IN ('checkin_reminder', 'welcome_reminder', 'baseline_reminder') AND status IN ('sent', 'delivered', 'delayed'))::int AS reminders_sent,
-      COUNT(*) FILTER (WHERE kind IN ('checkin_reminder', 'welcome_reminder', 'baseline_reminder'))::int AS reminders_total
-    FROM email_outbox
+// Email counts per latest status, from one query. The dashboard, the
+// Emails section and System status all use this, so their figures agree.
+export async function emailStatusCounts({ since = null } = {}) {
+  const rows = await db.sql`
+    SELECT status, COUNT(*)::int AS n FROM email_outbox
+    WHERE ${since}::timestamptz IS NULL OR created_at >= ${since}::timestamptz
+    GROUP BY status
   `;
-  const [referrals] = await db.sql`
-    SELECT COUNT(*)::int AS created,
-      COUNT(*) FILTER (WHERE r.shared_at IS NOT NULL)::int AS shared,
-      COUNT(*) FILTER (WHERE r.first_opened_at IS NOT NULL)::int AS opened,
-      COUNT(*) FILTER (WHERE r.prospect_id IS NOT NULL)::int AS interested,
-      COUNT(*) FILTER (WHERE r.registered_user_id IS NOT NULL)::int AS registered,
-      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM email_outbox o WHERE o.referral_id = r.id AND o.status IN ('sent', 'delivered', 'delayed')))::int AS emails_sent,
-      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM email_outbox o WHERE o.referral_id = r.id AND o.status IN ('queued', 'sending', 'failed', 'bounced', 'complained')))::int AS emails_pending_or_failed,
-      COUNT(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM email_outbox o WHERE o.referral_id = r.id AND o.status NOT IN ('cancelled', 'expired')) AND r.shared_at IS NULL AND r.registered_user_id IS NULL)::int AS awaiting_sharing
+  return emailStatusSummary(rows);
+}
+
+// Every referral with the facts its milestones are worked out from. Read on
+// the server only; the browser receives one page at a time.
+export async function referralRows({ referrerId = null } = {}) {
+  return db.sql`
+    SELECT r.id, r.referrer_user_id, rp.display_name AS referrer_name, r.recipient_name, r.recipient_email, r.share_referrer_name, r.source,
+      r.created_at, r.shared_at, r.shared_via, r.first_opened_at, r.open_count, r.prospect_at, r.registered_at, r.registered_user_id, r.attributed_by,
+      mp.display_name AS registered_name, COALESCE(mp.onboarding_completed, FALSE) AS registered_onboarded,
+      e.id AS email_id, e.status AS email_status, e.created_at AS email_created_at, e.sent_at AS email_sent_at, e.last_error AS email_error
     FROM member_referrals r
+    JOIN profiles rp ON rp.id = r.referrer_user_id
+    LEFT JOIN profiles mp ON mp.id = r.registered_user_id
+    LEFT JOIN LATERAL (
+      SELECT id, status, created_at, sent_at, last_error FROM email_outbox o
+      WHERE o.referral_id = r.id ORDER BY o.created_at DESC LIMIT 1
+    ) e ON TRUE
+    WHERE ${referrerId}::text IS NULL OR r.referrer_user_id = ${referrerId}
+    ORDER BY r.created_at DESC
   `;
-  const registeredIds = await db.sql`SELECT registered_user_id FROM member_referrals WHERE registered_user_id IS NOT NULL`;
-  const byId = new Map(members.map((member) => [member.id, member]));
-  const referredOnboarded = registeredIds.filter((row) => byId.get(row.registered_user_id)?.welcome_status === 'completed').length;
+}
+
+// Communication and referral figures for the dashboard, straight from the outbox and referral tables.
+export async function communicationSummary(adminId) {
+  const emails = await emailStatusCounts();
+  const [reminders] = await db.sql`
+    SELECT COUNT(*) FILTER (WHERE status IN ('sent', 'delivered', 'delayed'))::int AS reminders_sent,
+      COUNT(*)::int AS reminders_total
+    FROM email_outbox WHERE kind IN ('checkin_reminder', 'welcome_reminder', 'baseline_reminder')
+  `;
+  const rows = await referralRows();
+  const milestones = referralMilestoneCounts(rows);
   const topReferrers = await db.sql`
     SELECT r.referrer_user_id AS id, p.display_name, COUNT(*)::int AS referrals, COUNT(r.registered_user_id)::int AS registered
     FROM member_referrals r JOIN profiles p ON p.id = r.referrer_user_id
@@ -352,8 +494,28 @@ export async function communicationSummary(adminId, members) {
   const [support] = await withMemberAccess(adminId, (query) => query("SELECT COUNT(*)::int AS n FROM member_messages WHERE topic = 'Practical support' AND status = 'new'"), 'admin');
   const [prospectSupport] = await db.sql`SELECT COUNT(*)::int AS n FROM prospect_submissions WHERE support_status = 'new'`;
   return {
-    emails: { ...outbox, deliveryConfigured: emailDeliveryConfigured(), webhookConfigured: Boolean(process.env.RESEND_WEBHOOK_SECRET) },
-    referrals: { ...referrals, onboarded: referredOnboarded, topReferrers },
+    emails: {
+      ...emails,
+      // Older field names, kept so existing links and tests keep working.
+      awaiting: emails.pending,
+      failures: emails.problems,
+      bounced: emails.counts.bounced,
+      ...reminders,
+      deliveryConfigured: emailDeliveryConfigured(),
+      webhookConfigured: Boolean(process.env.RESEND_WEBHOOK_SECRET),
+    },
+    referrals: {
+      milestones,
+      created: milestones.created,
+      shared: milestones.shared,
+      emails_sent: milestones.email_accepted,
+      emails_pending_or_failed: milestones.email_problem,
+      opened: milestones.opened,
+      interested: milestones.interested,
+      registered: milestones.registered,
+      onboarded: milestones.onboarded,
+      topReferrers,
+    },
     support: { members: support?.n || 0, prospects: prospectSupport?.n || 0 },
   };
 }
@@ -432,7 +594,7 @@ export async function sendReminders(adminId, type, ids, accounts) {
 // Everything the team needs on one member, without questionnaire answers.
 // Answers stay behind the separate, logged "view form" requests. `extra`
 // runs inside the restricted transaction for further reads (and logging).
-export async function loadMemberRecord(adminId, memberId, account, extra = async () => ({})) {
+export async function loadMemberRecord(adminId, memberId, account, extra = async () => ({}), { live = isLiveEnvironment() } = {}) {
   const accounts = account ? new Map([[memberId, account]]) : null;
   const emails = await db.sql`
     SELECT id, kind, status, template_version, requested_by, created_at, last_attempt_at, sent_at, delivered_at, failed_at, last_error, attempts, retry_count,
@@ -443,7 +605,7 @@ export async function loadMemberRecord(adminId, memberId, account, extra = async
     SELECT r.id, r.referrer_user_id, p.display_name AS referrer_name, r.attributed_by, r.registered_at
     FROM member_referrals r JOIN profiles p ON p.id = r.referrer_user_id WHERE r.registered_user_id = ${memberId}
   `;
-  const [member] = await loadMembers(adminId, { accounts, memberId });
+  const [member] = await loadMembers(adminId, { accounts, memberId, live });
   if (!member) return null;
   const restricted = await withMemberAccess(adminId, async (query) => {
     const submissions = await query(`

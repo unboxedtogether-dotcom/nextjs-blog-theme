@@ -6,6 +6,8 @@ import { Change } from '../progress/ScoreChart';
 import SubmissionVersions, { submissionStatus } from './SubmissionView';
 import { scoreCategories, submissionTitle } from '../../utils/progress-checkin.mjs';
 import { buildTimeline, weekLabel } from '../../utils/progress-timeline.mjs';
+import { emailStatusLabels, emailStatusTone, reminderTemplates } from '../../utils/member-status.mjs';
+import { Pager, ReminderDialog, StatusPill, useAdminData } from './AdminUi';
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const readJson = async (response, fallback) => {
@@ -157,130 +159,126 @@ export function MemberProgress({ id, onClose }) {
   );
 }
 
-const reminderLabels = { checkin: 'check-in', welcome: 'welcome form' };
-
 function ReminderCell({ member }) {
-  const last = [['checkin', member.reminders?.checkin], ['welcome', member.reminders?.welcome]]
+  const last = [['checkin', member.reminders?.checkin], ['welcome', member.reminders?.welcome], ['baseline', member.reminders?.baseline]]
     .filter(([, reminder]) => reminder)
     .sort((a, b) => new Date(b[1].at) - new Date(a[1].at))[0];
   if (!last) return '—';
   const [kind, reminder] = last;
-  const status = reminder.status === 'sent' ? 'Sent' : reminder.status === 'queued' ? 'Queued' : reminder.status === 'failed' ? 'Failed' : 'Not sent';
-  return <>{status} {formatDate(reminder.at)}<br /><small>{reminderLabels[kind]}</small></>;
+  return <><StatusPill tone={emailStatusTone[reminder.status]}>{emailStatusLabels[reminder.status] || reminder.status}</StatusPill><small>{reminderTemplates[kind].label} · {formatDate(reminder.at)}</small></>;
 }
 
-// Read-only member progress for allowlisted admins. Every search, view, note
-// and export is recorded in the admin access log by the server.
-export default function AdminProgress() {
+// Every weekly check-in ever submitted (each counted once, even if corrected).
+function CheckinSubmissions({ onOpenMember, onBack }) {
+  const [filters, setFilters] = useState({ page: 1, q: '' });
   const [term, setTerm] = useState('');
-  const [query, setQuery] = useState('');
-  const [reload, setReload] = useState(0);
-  const [state, setState] = useState({ loading: true, error: '', members: [], summary: null, emailDelivery: false });
+  const { data, loading, error } = useAdminData(`/api/admin/progress?view=submissions&page=${filters.page}&q=${encodeURIComponent(filters.q)}`);
+  if (loading && !data) return <BrandLoader label="Loading check-in history…" />;
+  if (error && !data) return <p className="onboarding-error" role="alert">{error}</p>;
+  return (
+    <section className="profile-panel">
+      <button className="text-button" type="button" onClick={onBack}>← Back to member progress</button>
+      <h2>Weekly check-in submissions (all time)</h2>
+      <p className="dashboard-note"><strong>{data.totals.submissions}</strong> check-ins submitted by <strong>{data.totals.members}</strong> {data.totals.members === 1 ? 'member' : 'members'}. A corrected check-in is counted once. No answers or scores are shown here.</p>
+      <form className="admin-search" role="search" onSubmit={(event) => { event.preventDefault(); setFilters({ page: 1, q: term.trim() }); }}>
+        <label className="sr-only" htmlFor="checkin-search">Search by member</label>
+        <input id="checkin-search" className="wq-input" type="search" value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Search by member name or email" />
+        <button className="member-button" type="submit">Search</button>
+      </form>
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead><tr><th>Member</th><th>Week</th><th>Dated</th><th>Submitted</th><th>Corrections</th></tr></thead>
+          <tbody>{data.submissions.map((row) => (
+            <tr key={row.id}>
+              <td><button className="text-button inline" type="button" onClick={() => onOpenMember(row.user_id)}>{row.display_name || 'Member'}</button></td>
+              <td>{weekLabel(row.reporting_week_number)}</td>
+              <td>{formatDay(row.dated)}</td>
+              <td>{formatDate(row.submitted_at)}</td>
+              <td>{row.corrections || '—'}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+        {!data.submissions.length && <p className="admin-empty-state">No check-ins have been submitted yet.</p>}
+      </div>
+      <Pager page={data.page} pages={data.pages} total={data.total} noun="check-ins" busy={loading} onPage={(page) => setFilters((old) => ({ ...old, page }))} />
+    </section>
+  );
+}
+
+const progressFilters = [['all', 'All members'], ['progress_tracking', 'Progress tracking on'], ['baseline_needed', 'Baseline not recorded'], ['checkin_completed', 'Checked in this week'], ['checkin_due', 'Check-in due'], ['checkin_overdue', 'Check-in overdue'], ['missed_multiple', 'Missed 2+ check-ins'], ['has_checkins', 'Has submitted a check-in']];
+
+// Member progress analysis for allowlisted admins. Member counts live on the
+// dashboard; reminders use the same preview-and-confirm window as the member
+// list. Every search, view, note and export is recorded by the server.
+export default function AdminProgress({ initialView = '', initialFilter = 'progress_tracking', onOpenMember, onChanged }) {
+  const [view, setView] = useState(initialView === 'submissions' ? 'submissions' : 'list');
+  const [term, setTerm] = useState('');
+  const [params, setParams] = useState({ q: '', filter: progressFilters.some(([key]) => key === initialFilter) ? initialFilter : 'progress_tracking', page: 1 });
   const [selected, setSelected] = useState('');
-  const [reminder, setReminder] = useState({ busy: '', notice: '', error: '' });
-
-  useEffect(() => {
-    fetch(`/api/admin/progress?q=${encodeURIComponent(query)}`)
-      .then((response) => readJson(response, 'Members could not be loaded.'))
-      .then((data) => setState({ loading: false, error: '', members: data.members, summary: data.summary, emailDelivery: data.emailDelivery }))
-      .catch((error) => setState((current) => ({ ...current, loading: false, error: error.message, members: [] })));
-  }, [query, reload]);
-
-  const remind = async (kind, members, label) => {
-    if (!members.length) return;
-    if (!window.confirm(`Send a ${reminderLabels[kind]} reminder email to ${label}?`)) return;
-    setReminder({ busy: kind, notice: '', error: '' });
-    try {
-      const data = await readJson(await fetch('/api/admin/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'remind', kind, members }) }), 'The reminders could not be sent.');
-      const done = data.emailDelivery
-        ? `${data.sent} ${data.sent === 1 ? 'reminder' : 'reminders'} sent.`
-        : `${data.queued} ${data.queued === 1 ? 'reminder' : 'reminders'} queued. Email delivery is not configured yet, so they are held and not sent.`;
-      setReminder({ busy: '', notice: `${done}${data.skipped ? ` ${data.skipped} skipped (already reminded in the last few days, or no longer needed).` : ''}`, error: '' });
-      setReload((value) => value + 1);
-    } catch (error) {
-      setReminder({ busy: '', notice: '', error: error.message });
-    }
-  };
+  const [dialog, setDialog] = useState(null);
+  const query = new URLSearchParams({ q: params.q, filter: params.filter, page: String(params.page) });
+  const { data, loading, error, reload } = useAdminData(view === 'list' && !selected ? `/api/admin/progress?${query}` : null);
 
   if (selected) return <MemberProgress id={selected} onClose={() => setSelected('')} />;
-  const { summary } = state;
-  const checkinTargets = state.members.filter((member) => member.can_remind?.checkin).map((member) => member.id);
-  const welcomeTargets = state.members.filter((member) => member.can_remind?.welcome).map((member) => member.id);
-  const tiles = summary ? [
-    ['Members signed up', summary.members],
-    ['Joined in the last 7 days', summary.newThisWeek],
-    ...(summary.awaitingConfirmation === null ? [] : [['Awaiting email confirmation', summary.awaitingConfirmation]]),
-    ['Welcome form completed', summary.welcomeCompleted],
-    ['Welcome form not started', summary.welcomeNotStarted],
-    ['Baseline completed', summary.baselines],
-    ['Checked in this week', summary.checkedInThisWeek],
-    ['Missed a check-in', summary.missedCheckin],
-  ] : [];
+  if (view === 'submissions') return <CheckinSubmissions onOpenMember={onOpenMember || setSelected} onBack={() => setView('list')} />;
 
   return (
     <div className="admin-progress">
-      {summary && (
-        <section className="profile-panel">
-          <h2>Overview</h2>
-          <ul className="admin-tiles">{tiles.map(([label, value]) => <li key={label}><strong>{value}</strong><span>{label}</span></li>)}</ul>
-          <p className="dashboard-note">Counts cover every member, whatever the search below. “Missed” means a past week since the member’s baseline with no check-in; the current week is never counted as missed.</p>
-        </section>
-      )}
-
       <section className="profile-panel">
-        <h2>Reminders</h2>
-        <p>Send a short, friendly reminder email. It contains no answers or scores. Check-in reminders only go to members who have progress tracking turned on, and each member gets at most one reminder of each kind every 6 days.</p>
-        {!state.emailDelivery && !state.loading && <p className="dashboard-note">Email delivery is not configured yet, so reminders are queued and only sent once it is.</p>}
-        <div className="admin-search">
-          <button className="member-button" type="button" disabled={Boolean(reminder.busy) || !checkinTargets.length} onClick={() => remind('checkin', checkinTargets, `${checkinTargets.length} ${checkinTargets.length === 1 ? 'member' : 'members'} who missed a check-in`)}>
-            {reminder.busy === 'checkin' ? 'Sending…' : `Remind missed check-ins (${checkinTargets.length})`}
-          </button>
-          <button className="member-button secondary" type="button" disabled={Boolean(reminder.busy) || !welcomeTargets.length} onClick={() => remind('welcome', welcomeTargets, `${welcomeTargets.length} ${welcomeTargets.length === 1 ? 'member' : 'members'} who have not started the welcome form`)}>
-            {reminder.busy === 'welcome' ? 'Sending…' : `Remind welcome form not started (${welcomeTargets.length})`}
-          </button>
+        <div className="admin-panel-head">
+          <h2>Member progress{data ? <small> {data.total} {data.total === 1 ? 'member' : 'members'}</small> : null}</h2>
+          <div className="card-actions">
+            <button className="member-button secondary" type="button" onClick={() => setView('submissions')}>All check-in submissions</button>
+            <button className="member-button secondary" type="button" onClick={reload} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
+          </div>
         </div>
-        {query && <p className="dashboard-note">These buttons only include members matching “{query}”.</p>}
-        {reminder.notice && <p className="dashboard-note" role="status">{reminder.notice}</p>}
-        {reminder.error && <p className="onboarding-error" role="alert">{reminder.error}</p>}
-      </section>
-
-      <section className="profile-panel">
-        <h2>Member progress</h2>
-        <form className="admin-search" role="search" onSubmit={(event) => { event.preventDefault(); if (term.trim() !== query) { setState((current) => ({ ...current, loading: true })); setQuery(term.trim()); } }}>
+        <p className="dashboard-note">Weekly progress scores, missed weeks and reminders for members using progress tracking. “Missed” means a past week since the member’s baseline with no check-in; the current week is never counted as missed. Overall member figures are on the Team Dashboard.</p>
+        <div className="admin-search">
+          <label className="admin-field">Show
+            <select className="wq-input" value={params.filter} onChange={(event) => setParams((old) => ({ ...old, filter: event.target.value, page: 1 }))}>
+              {progressFilters.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+        <form className="admin-search" role="search" onSubmit={(event) => { event.preventDefault(); setParams((old) => ({ ...old, q: term.trim(), page: 1 })); }}>
           <label className="sr-only" htmlFor="member-search">Search members by name or email</label>
           <input id="member-search" className="wq-input" type="search" value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Search by name or email" />
           <button className="member-button" type="submit">Search</button>
         </form>
-        {state.error && <p className="onboarding-error" role="alert">{state.error}</p>}
-        {state.loading ? <BrandLoader label="Loading members…" /> : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead><tr><th>Member</th><th>Joined</th><th>Welcome form</th><th>Baseline</th><th>Check-ins</th><th>Missed</th><th>Latest score</th><th>Last check-in</th><th>Last reminder</th><th><span className="sr-only">Actions</span></th></tr></thead>
-              <tbody>
-                {state.members.map((member) => (
-                  <tr key={member.id}>
-                    <td className="admin-table__member">{member.display_name || 'Member'}<br /><small>{member.email || 'No email on record'}</small></td>
-                    <td>{formatDate(member.signed_up_at)}</td>
-                    <td>{member.welcome_completed_at ? <>Done {formatDate(member.welcome_completed_at)}{member.welcome_baseline_date && <><br /><small>Baseline date {formatDay(member.welcome_baseline_date)}</small></>}</> : 'Not started'}</td>
-                    <td>{member.baseline_date ? formatDay(member.baseline_date) : 'Not started'}</td>
-                    <td>{member.checkins}{member.checked_in_this_week && <><br /><small>Done this week</small></>}</td>
-                    <td>{member.missed ?? '—'}</td>
-                    <td>{member.latest_score === null ? '—' : `${Math.round(member.latest_score)}/100`}</td>
-                    <td>{member.last_checkin_date ? formatDay(member.last_checkin_date) : '—'}</td>
-                    <td><ReminderCell member={member} /></td>
-                    <td><div className="admin-table__actions">
-                      <button className="text-button" type="button" onClick={() => setSelected(member.id)}>Open</button>
-                      {member.can_remind?.checkin && <button className="text-button" type="button" disabled={Boolean(reminder.busy)} onClick={() => remind('checkin', [member.id], member.display_name || 'this member')}>Remind check-in</button>}
-                      {member.can_remind?.welcome && <button className="text-button" type="button" disabled={Boolean(reminder.busy)} onClick={() => remind('welcome', [member.id], member.display_name || 'this member')}>Remind welcome form</button>}
-                    </div></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!state.members.length && <p>No members match.</p>}
-          </div>
+        {error && <p className="onboarding-error" role="alert">{error}</p>}
+        {!data ? <BrandLoader label="Loading members…" /> : (
+          <>
+            {!data.emailDelivery && <p className="dashboard-note">Email delivery is not configured yet, so reminders are queued and only sent once it is.</p>}
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead><tr><th>Member</th><th>Baseline</th><th>Check-ins</th><th>Missed</th><th>Latest score</th><th>Last check-in</th><th>Last reminder</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody>
+                  {data.members.map((member) => (
+                    <tr key={member.id}>
+                      <td className="admin-table__member">{member.display_name || 'Member'}<small>{member.email || 'No email on record'}</small></td>
+                      <td>{member.baseline_date ? formatDay(member.baseline_date) : 'Not recorded'}</td>
+                      <td>{member.checkins}{member.checked_in_this_week && <small>Done this week</small>}</td>
+                      <td>{member.missed ?? '—'}</td>
+                      <td>{member.latest_score === null ? '—' : `${Math.round(member.latest_score)}/100`}</td>
+                      <td>{member.last_checkin_date ? formatDay(member.last_checkin_date) : '—'}</td>
+                      <td><ReminderCell member={member} /></td>
+                      <td><div className="admin-table__actions">
+                        <button className="text-button" type="button" onClick={() => setSelected(member.id)}>Open progress</button>
+                        {onOpenMember && <button className="text-button" type="button" onClick={() => onOpenMember(member.id)}>Member record</button>}
+                        {member.can_remind?.checkin && <button className="text-button" type="button" onClick={() => setDialog({ type: 'checkin', members: [member.id] })}>Remind check-in…</button>}
+                        {member.can_remind?.baseline && <button className="text-button" type="button" onClick={() => setDialog({ type: 'baseline', members: [member.id] })}>Remind baseline…</button>}
+                      </div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!data.members.length && <p className="admin-empty-state">No members match.</p>}
+            </div>
+            <Pager page={data.page} pages={data.pages} total={data.total} noun="members" busy={loading} onPage={(page) => setParams((old) => ({ ...old, page }))} />
+          </>
         )}
       </section>
+      {dialog && <ReminderDialog type={dialog.type} members={dialog.members} onClose={() => setDialog(null)} onSent={() => { reload(); onChanged?.(); }} />}
     </div>
   );
 }
