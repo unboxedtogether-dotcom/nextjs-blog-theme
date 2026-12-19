@@ -22,17 +22,45 @@ export default async function adminQuestionnaires(request) {
 
     if (!memberId) {
       // Every member, including those who have not started the form yet.
+      // Filtered, searched and paged here so totals cover everyone.
+      const url = new URL(request.url);
+      const filters = {
+        completed: 'w.completed_at IS NOT NULL',
+        not_completed: 'w.completed_at IS NULL',
+        consent: 'h.consent_given_at IS NOT NULL',
+        optional_none: "w.completed_at IS NOT NULL AND COALESCE((h.section_2_saved_at IS NOT NULL)::int + (h.section_3_saved_at IS NOT NULL)::int + (h.section_4_saved_at IS NOT NULL)::int, 0) = 0",
+        optional_partial: "COALESCE((h.section_2_saved_at IS NOT NULL)::int + (h.section_3_saved_at IS NOT NULL)::int + (h.section_4_saved_at IS NOT NULL)::int, 0) BETWEEN 1 AND 2",
+        optional_all: "h.section_2_saved_at IS NOT NULL AND h.section_3_saved_at IS NOT NULL AND h.section_4_saved_at IS NOT NULL",
+      };
+      const where = filters[url.searchParams.get('filter')] || 'TRUE';
+      const term = (url.searchParams.get('q') || '').trim().slice(0, 100);
+      const pattern = term ? `%${term.replace(/[\\%_]/g, (char) => `\\${char}`)}%` : null;
+      const size = Math.min(100, Math.max(10, Number(url.searchParams.get('pageSize')) || 25));
+      const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
       const members = await query(`
         SELECT p.id, p.display_name, p.marketing_consent, COALESCE(p.account_email, w.answers->>'email') AS email,
           w.completed_at, w.updated_at, h.consent_given_at,
-          h.section_2_saved_at, h.section_3_saved_at, h.section_4_saved_at
+          h.section_2_saved_at, h.section_3_saved_at, h.section_4_saved_at, COUNT(*) OVER () AS total_rows
         FROM profiles p
         LEFT JOIN member_welcome_details w ON w.user_id = p.id
         LEFT JOIN member_health_information h ON h.user_id = p.id
+        WHERE ${where} AND ($1::text IS NULL OR p.display_name ILIKE $1 OR p.account_email ILIKE $1)
         ORDER BY (w.user_id IS NULL), GREATEST(w.updated_at, h.updated_at, p.created_at) DESC
-        LIMIT 500
+        LIMIT $2 OFFSET $3
+      `, [pattern, size, (page - 1) * size]);
+      const [totals] = await query(`
+        SELECT COUNT(*)::int AS members, COUNT(w.completed_at)::int AS completed, COUNT(h.consent_given_at)::int AS consent,
+          COUNT(*) FILTER (WHERE w.completed_at IS NULL)::int AS not_completed,
+          COUNT(*) FILTER (WHERE ${filters.optional_none})::int AS optional_none,
+          COUNT(*) FILTER (WHERE ${filters.optional_partial})::int AS optional_partial,
+          COUNT(*) FILTER (WHERE ${filters.optional_all})::int AS optional_all
+        FROM profiles p LEFT JOIN member_welcome_details w ON w.user_id = p.id LEFT JOIN member_health_information h ON h.user_id = p.id
       `);
-      return { members: members.map((member) => ({ ...member, email: accounts?.get(member.id)?.email || member.email })) };
+      const total = members[0] ? Number(members[0].total_rows) : 0;
+      return {
+        members: members.map(({ total_rows: _ignored, ...member }) => ({ ...member, email: accounts?.get(member.id)?.email || member.email })),
+        totals, total, page, pages: Math.max(1, Math.ceil(total / size)),
+      };
     }
 
     const [profile] = await query('SELECT id, display_name, marketing_consent, marketing_consented_at, marketing_withdrawn_at FROM profiles WHERE id = $1', [memberId]);

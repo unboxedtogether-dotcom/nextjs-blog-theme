@@ -20,13 +20,18 @@ async function buildStats(query) {
     SELECT user_id, status, registered_at, first_guide_download_at, start_date::text AS start_date, completed_at, final_assessment_at
     FROM challenge_participants WHERE challenge_id = $1
   `, [CHALLENGE_ID]);
+  // Guide views and downloads are events; people are counted once each.
   const [events] = await query(`
     SELECT COUNT(*) FILTER (WHERE event_type = 'guide_downloaded')::int AS downloads,
       COUNT(*) FILTER (WHERE event_type = 'guide_viewed')::int AS views,
       COUNT(DISTINCT user_id) FILTER (WHERE event_type IN ('guide_downloaded', 'guide_viewed'))::int AS unique_downloaders,
-      COUNT(*) FILTER (WHERE event_type = 'certificate_downloaded')::int AS certificates
+      COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'guide_downloaded')::int AS unique_download_users,
+      COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'guide_viewed')::int AS unique_view_users,
+      COUNT(*) FILTER (WHERE event_type = 'certificate_downloaded')::int AS certificates,
+      COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'certificate_downloaded')::int AS certificate_users
     FROM challenge_events WHERE challenge_id = $1
   `, [CHALLENGE_ID]);
+  const [testimonials] = await query("SELECT COUNT(*) FILTER (WHERE status = 'submitted')::int AS pending, COUNT(*) FILTER (WHERE status = 'approved')::int AS approved FROM challenge_testimonials WHERE challenge_id = $1", [CHALLENGE_ID]);
   const [members] = await query('SELECT COUNT(*)::int AS total FROM profiles');
   const ids = participants.map((row) => row.user_id);
   const baselines = new Set((await query('SELECT user_id FROM member_baselines WHERE user_id = ANY($1::text[])', [ids])).map((row) => row.user_id));
@@ -39,6 +44,7 @@ async function buildStats(query) {
 
   const statusCounts = { registered: 0, scheduled: 0, active: 0, completed: 0, withdrawn: 0 };
   const milestoneTotals = {};
+  let outstanding = 0;
   let started = 0;
   let reached30 = 0;
   let completedOf30 = 0;
@@ -55,11 +61,12 @@ async function buildStats(query) {
       if (row.final_assessment_at) finalOf30 += 1;
     }
     for (const milestone of milestoneStates(row.start_date, today, { baselineDone: baselines.has(row.user_id), checkinDates: checkins.get(row.user_id) || [], finalDone: Boolean(row.final_assessment_at) })) {
-      if (milestone.key === 'baseline' || milestone.key === 'final') continue;
-      const total = milestoneTotals[milestone.key] || { due: 0, done: 0 };
+      const total = milestoneTotals[milestone.key] || { due: 0, done: 0, open: 0, missed: 0 };
       // Only milestones whose window has opened count towards the rate.
       if (milestone.state !== 'upcoming') total.due += 1;
       if (milestone.state === 'done') total.done += 1;
+      if (milestone.state === 'due') { total.open += 1; outstanding += 1; }
+      if (milestone.state === 'missed') total.missed += 1;
       milestoneTotals[milestone.key] = total;
     }
   }
@@ -80,7 +87,8 @@ async function buildStats(query) {
   `, [ids])).filter((row) => row.action === 'given').map((row) => row.user_id));
   const pairs = { overall: { before: [], after: [] } };
   for (const category of scoreCategories) pairs[category.key] = { before: [], after: [] };
-  for (const row of participants.slice(0, 500)) {
+  // Every eligible participant is included: no cap on how many are analysed.
+  for (const row of participants) {
     if (!row.start_date || !consented.has(row.user_id) || !baselines.has(row.user_id)) continue;
     const { entries } = await loadProgressEntries(query, row.user_id);
     const baseline = entries.find((entry) => entry.formType === 'baseline_wellbeing');
@@ -120,6 +128,20 @@ async function buildStats(query) {
     minGroupSize: MIN_GROUP_SIZE,
     totals: {
       participants: participants.length,
+      notWithdrawn,
+      awaitingStartDate: statusCounts.registered,
+      laterStartDate: statusCounts.scheduled,
+      activeNow: statusCounts.active,
+      completed: statusCounts.completed,
+      withdrawn: statusCounts.withdrawn,
+      uniqueDownloadUsers: events.unique_download_users,
+      uniqueViewUsers: events.unique_view_users,
+      baselinesCompleted: participants.filter((row) => baselines.has(row.user_id) && row.status !== 'withdrawn').length,
+      finalAssessments: participants.filter((row) => row.final_assessment_at).length,
+      outstandingAssessments: outstanding,
+      certificateUsers: events.certificate_users,
+      testimonialsPending: testimonials.pending,
+      testimonialsApproved: testimonials.approved,
       registeredMembers: members.total,
       uniqueDownloaders: events.unique_downloaders,
       downloads: events.downloads,
@@ -133,11 +155,16 @@ async function buildStats(query) {
       membersWhoJoined: rate(participants.length, members.total),
       joinedWhoDownloaded: rate(participants.filter((row) => row.first_guide_download_at).length, participants.length),
       joinedWhoStarted: rate(started, notWithdrawn),
-      baseline: rate(participants.filter((row) => baselines.has(row.user_id) && row.status !== 'withdrawn').length, notWithdrawn),
-      finalAssessment: rate(finalOf30, reached30),
+      // Baseline: of participants (not withdrawn) who have chosen a start date.
+      baseline: rate(milestoneTotals.baseline?.done || 0, milestoneTotals.baseline?.due || 0),
+      // Final assessment: of participants whose final assessment window has opened.
+      finalAssessment: rate(milestoneTotals.final?.done || 0, milestoneTotals.final?.due || 0),
       completion: rate(completedOf30, reached30),
     },
-    milestones: ['week1', 'week2', 'week3', 'week4'].map((key) => ({ key, due: milestoneTotals[key]?.due || 0, done: milestoneTotals[key]?.done || 0, rate: rate(milestoneTotals[key]?.done || 0, milestoneTotals[key]?.due || 0) })),
+    milestones: ['baseline', 'week1', 'week2', 'week3', 'week4', 'final'].map((key) => ({
+      key, due: milestoneTotals[key]?.due || 0, done: milestoneTotals[key]?.done || 0, open: milestoneTotals[key]?.open || 0, missed: milestoneTotals[key]?.missed || 0,
+      rate: rate(milestoneTotals[key]?.done || 0, milestoneTotals[key]?.due || 0),
+    })),
     weekly,
     wellbeing,
     finalSummary,
@@ -150,7 +177,11 @@ function toCsv(stats) {
   for (const [key, value] of Object.entries(stats.totals)) rows.push(['totals', key, value, '']);
   for (const [key, value] of Object.entries(stats.statuses)) rows.push(['status', key, value, '']);
   for (const [key, value] of Object.entries(stats.rates)) rows.push(['rate_percent', key, value ?? 'n/a', '']);
-  for (const item of stats.milestones) rows.push(['checkin_completion_percent', item.key, item.rate ?? 'n/a', item.due]);
+  for (const item of stats.milestones) {
+    rows.push(['assessment_completion_percent', item.key, item.rate ?? 'n/a', item.due]);
+    rows.push(['assessment_completed', item.key, item.done, item.due]);
+    rows.push(['assessment_open_now', item.key, item.open, item.due]);
+  }
   for (const item of stats.weekly) rows.push(['joined_per_week', item.week, item.joined, '']);
   for (const item of stats.wellbeing) {
     rows.push(['wellbeing_baseline_mean', item.key, item.baseline ?? 'withheld', item.responses]);
@@ -172,12 +203,22 @@ export default async function adminBarcodeChallenge(request) {
     if (view === 'testimonials') {
       const testimonials = await withMemberAccess(user.id, async (query) => {
         await logAdminAccess(query, user.id, null, 'challenge_view_testimonials');
-        return query(`
-          SELECT t.id, t.body, t.display_name, t.publish_consent, t.publish_consent_at, t.status, t.created_at, t.reviewed_at, p.display_name AS member_name
-          FROM challenge_testimonials t LEFT JOIN profiles p ON p.id = t.user_id WHERE t.challenge_id = $1 ORDER BY (t.status = 'submitted') DESC, t.created_at DESC LIMIT 300
-        `, [CHALLENGE_ID]);
+
+        const status = ['submitted', 'approved', 'declined', 'withdrawn'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : null;
+        const size = 25;
+        const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+        const rows = await query(`
+          SELECT t.id, t.body, t.display_name, t.publish_consent, t.publish_consent_at, t.status, t.created_at, t.reviewed_at, p.display_name AS member_name,
+            COUNT(*) OVER () AS total_rows
+          FROM challenge_testimonials t LEFT JOIN profiles p ON p.id = t.user_id
+          WHERE t.challenge_id = $1 AND ($2::text IS NULL OR t.status = $2)
+          ORDER BY (t.status = 'submitted') DESC, t.created_at DESC LIMIT $3 OFFSET $4
+        `, [CHALLENGE_ID, status, size, (page - 1) * size]);
+        const [counts] = await query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'submitted')::int AS submitted, COUNT(*) FILTER (WHERE status = 'approved')::int AS approved FROM challenge_testimonials WHERE challenge_id = $1", [CHALLENGE_ID]);
+        const total = rows[0] ? Number(rows[0].total_rows) : 0;
+        return { testimonials: rows.map(({ total_rows: _ignored, ...row }) => row), counts, total, page, pages: Math.max(1, Math.ceil(total / size)) };
       }, 'admin');
-      return Response.json({ testimonials }, { headers: noStore });
+      return Response.json(testimonials, { headers: noStore });
     }
     const stats = await withMemberAccess(user.id, async (query) => {
       await logAdminAccess(query, user.id, null, url.searchParams.get('export') === 'csv' ? 'challenge_export_aggregate' : 'challenge_view_stats');

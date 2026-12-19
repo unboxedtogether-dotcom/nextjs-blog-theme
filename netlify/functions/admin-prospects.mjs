@@ -48,10 +48,10 @@ export default async function adminProspects(request) {
         },
       });
     }
-    const filters = Object.fromEntries(['search', 'segment', 'permission', 'registered', 'support'].map((key) => [key, url.searchParams.get(key) || '']));
+    const filters = Object.fromEntries(['search', 'segment', 'permission', 'registered', 'support', 'page'].map((key) => [key, url.searchParams.get(key) || '']));
     const [summary, prospects] = await Promise.all([prospectSummary(), listProspects(filters)]);
     await log(user, 'list_prospects', null, filters.search ? 'search' : null);
-    return Response.json({ summary, prospects, emailDelivery: emailDeliveryConfigured() }, { headers: noStore });
+    return Response.json({ summary, prospects: [...prospects], total: prospects.total, page: prospects.page, pages: prospects.pages, emailDelivery: emailDeliveryConfigured() }, { headers: noStore });
   }
 
   if (!['PATCH', 'DELETE'].includes(request.method)) return Response.json({ error: 'Method not allowed.' }, { status: 405, headers: noStore });

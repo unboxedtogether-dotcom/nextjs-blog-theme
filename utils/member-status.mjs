@@ -125,22 +125,83 @@ export function reminderKey(type, member) {
   return `${reminderTemplates[type].kind}:${member.id}:${count}`;
 }
 
-// What an email's status means, in words an admin can rely on.
+// What an email's status means, in words an admin can rely on. Every email
+// is counted once, under its latest status, everywhere in the team area.
+// "Accepted by provider" is never described as delivered: only a delivery
+// confirmation from the provider moves an email to "Delivered (confirmed)".
+export const emailStatuses = ['queued', 'sending', 'sent', 'delivered', 'delayed', 'failed', 'bounced', 'complained', 'cancelled', 'expired'];
 export const emailStatusLabels = {
-  queued: 'Awaiting dispatch',
+  queued: 'Queued',
   sending: 'Sending',
   sent: 'Accepted by provider',
   delivered: 'Delivered (confirmed)',
-  delayed: 'Delivery delayed',
-  bounced: 'Bounced',
-  complained: 'Marked as spam',
+  delayed: 'Delayed',
   failed: 'Failed',
+  bounced: 'Bounced',
+  complained: 'Complained (marked as spam)',
   cancelled: 'Cancelled',
   expired: 'Expired unsent',
 };
 export const emailStatusTone = {
   queued: 'amber', sending: 'amber', sent: 'blue', delivered: 'green', delayed: 'amber', bounced: 'red', complained: 'red', failed: 'red', cancelled: 'grey', expired: 'grey',
 };
+// Filter groups used by the Emails list and every card that links to it.
+// Each single status is also a valid filter.
+export const emailStatusGroups = {
+  pending: ['queued', 'sending'],
+  accepted: ['sent'],
+  delivered: ['delivered'],
+  delayed: ['delayed'],
+  problems: ['failed', 'bounced', 'complained'],
+  // Older links used "failed" for every delivery problem.
+  failed: ['failed', 'bounced', 'complained'],
+  closed: ['cancelled', 'expired'],
+  ...Object.fromEntries(emailStatuses.map((status) => [`only_${status}`, [status]])),
+};
+export const emailStatusGroupLabels = {
+  pending: 'Queued or sending', accepted: 'Accepted by provider (no confirmation yet)', delivered: 'Delivered (confirmed)', delayed: 'Delayed',
+  problems: 'Failed, bounced or complained', closed: 'Cancelled or expired',
+};
+// Counts per status (every status present, zero when unused) plus the groups.
+export function emailStatusSummary(rows) {
+  const counts = Object.fromEntries(emailStatuses.map((status) => [status, 0]));
+  for (const row of rows) if (row.status in counts) counts[row.status] += Number(row.n) || 0;
+  const group = (name) => emailStatusGroups[name].reduce((total, status) => total + counts[status], 0);
+  return {
+    counts,
+    pending: group('pending'),
+    accepted: group('accepted'),
+    delivered: group('delivered'),
+    delayed: group('delayed'),
+    problems: group('problems'),
+    closed: group('closed'),
+    total: Object.values(counts).reduce((a, b) => a + b, 0),
+  };
+}
+
+// Referral milestones. A referral keeps every milestone it has reached, so a
+// friend who registered is still counted under "Link opened".
+export const referralMilestones = {
+  created: { label: 'Invitations created', test: () => true },
+  shared: { label: 'Shared by members', test: (r) => Boolean(r.shared_at) || r.source === 'legacy_email' },
+  email_accepted: { label: 'Invitation emails accepted by provider', test: (r) => ['sent', 'delivered', 'delayed'].includes(r.email_status) },
+  email_problem: { label: 'Invitation emails queued or failed', test: (r) => ['queued', 'sending', 'failed', 'bounced', 'complained'].includes(r.email_status) },
+  opened: { label: 'Links opened', test: (r) => Boolean(r.first_opened_at) },
+  interested: { label: 'Registered interest', test: (r) => Boolean(r.prospect_at) },
+  registered: { label: 'Registered as members', test: (r) => Boolean(r.registered_user_id) },
+  onboarded: { label: 'Completed the welcome questionnaire', test: (r) => Boolean(r.registered_user_id && r.registered_onboarded) },
+};
+export function referralMilestoneCounts(rows) {
+  return Object.fromEntries(Object.entries(referralMilestones).map(([key, item]) => [key, rows.filter(item.test).length]));
+}
+
+// Optional welcome sections (pages 2 to 4). Never overdue or compulsory.
+export const OPTIONAL_SECTION_COUNT = 3;
+export function optionalProgress(sectionsSaved) {
+  const saved = Number(sectionsSaved) || 0;
+  if (saved >= OPTIONAL_SECTION_COUNT) return 'all';
+  return saved > 0 ? 'partial' : 'none';
+}
 
 // Referral journey stage, from the furthest milestone reached.
 export function referralStage(referral) {

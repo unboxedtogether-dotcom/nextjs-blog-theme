@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import BrandLoader from '../BrandLoader';
+import { Pager } from './AdminUi';
 import { projectSegments } from '../../utils/prospect-questionnaire.mjs';
 
 const formatDate = (value) => (value ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -93,14 +94,14 @@ function ProspectDetail({ id, onClose, onChanged }) {
   );
 }
 
-export default function AdminProspects() {
-  const [filters, setFilters] = useState({ search: '', segment: '', permission: '', registered: '', support: '' });
+export default function AdminProspects({ initialSupport = '' }) {
+  const [filters, setFilters] = useState({ search: '', segment: '', permission: '', registered: '', support: ['new', 'contacted', 'closed'].includes(initialSupport) ? initialSupport : '', page: 1 });
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const [selected, setSelected] = useState('');
   const [exportSegment, setExportSegment] = useState('barcode');
 
   const load = useCallback(() => {
-    const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
+    const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value).map(([key, value]) => [key, String(value)]));
     fetch(`/api/admin/prospects?${params}`)
       .then((response) => readJson(response, 'Prospective members could not be loaded.'))
       .then((data) => setState({ loading: false, error: '', data }))
@@ -115,7 +116,7 @@ export default function AdminProspects() {
   if (selected) return <ProspectDetail id={selected} onClose={() => setSelected('')} onChanged={load} />;
   if (state.loading) return <BrandLoader label="Loading prospective members…" />;
   if (state.error) return <p className="onboarding-error" role="alert">{state.error}</p>;
-  const { summary, prospects, emailDelivery } = state.data;
+  const { summary, prospects, emailDelivery, total, page, pages } = state.data;
   const tiles = [
     ['Total submissions', summary.total],
     ['Barcode Challenge', summary.barcode],
@@ -127,7 +128,7 @@ export default function AdminProspects() {
     ['Marketing subscribers (confirmed)', summary.marketing_verified],
     ['Later registered as members', summary.registered],
   ];
-  const setFilter = (key) => (event) => setFilters((current) => ({ ...current, [key]: event.target.value }));
+  const setFilter = (key) => (event) => setFilters((current) => ({ ...current, [key]: event.target.value, page: 1 }));
 
   return (
     <div className="admin-progress">
@@ -152,7 +153,7 @@ export default function AdminProspects() {
       </section>
 
       <section className="profile-panel">
-        <h2>{prospects.length} {prospects.length === 1 ? 'submission' : 'submissions'}</h2>
+        <h2>{total ?? prospects.length} matching {(total ?? prospects.length) === 1 ? 'submission' : 'submissions'}</h2>
         <div className="admin-search">
           <label className="sr-only" htmlFor="prospect-search">Search</label>
           <input id="prospect-search" className="wq-input" type="search" value={filters.search} onChange={setFilter('search')} placeholder="Search by first name or email" />
@@ -171,7 +172,7 @@ export default function AdminProspects() {
           </select>
         </div>
         <div className="admin-table-wrap">
-          <table className="admin-table">
+          <table className="admin-table admin-table--cards">
             <thead><tr><th>First name</th><th>Submitted</th><th>Projects</th><th>Contact</th><th>Marketing</th><th>Support</th><th>Member</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {prospects.map((item) => (
@@ -189,6 +190,8 @@ export default function AdminProspects() {
             </tbody>
           </table>
         </div>
+        {!prospects.length && <p className="admin-empty-state">No submissions match these filters.</p>}
+        <Pager page={page} pages={pages} total={total} noun="submissions" onPage={(next) => setFilters((current) => ({ ...current, page: next }))} />
       </section>
     </div>
   );

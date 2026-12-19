@@ -7,6 +7,8 @@ import { adminCancel,adminRefundInvoice,ensurePortalConfiguration,planJoins,plan
 import { prepareGuideSandboxPrice,stripeClient,verifyPrice } from './_shared/education-payment.mjs';
 import { navigationOptions } from '../../utils/site-navigation.js';
 import { ensureSandboxCatalogue } from './_shared/sandbox-catalogue.mjs';
+import { productReadiness } from './_shared/product-readiness.mjs';
+import { toMinorUnits } from '../../utils/money.mjs';
 
 const text = (value,limit=300) => typeof value === 'string' ? value.trim().slice(0,limit) : '';
 const bool = (value) => value === true;
@@ -14,6 +16,10 @@ const date = (value) => value && Number.isFinite(Date.parse(value)) ? new Date(v
 const integer = (value) => Number.isInteger(Number(value)) ? Math.max(-100000,Math.min(100000,Number(value))) : 0;
 const artwork = { 'image/png':['png','89504e470d0a1a0a'],'image/jpeg':['jpg','ffd8ff'],'image/webp':['webp','52494646'] };
 const states = ['draft','scheduled','published','hidden','archived'];
+// Prices are typed in pounds and pence (for example 4.99) and stored in
+// Stripe minor units (499). Older clients that still send minor units work too.
+const priceFrom = (body) => (body.price !== undefined && body.price !== null && body.price !== '' ? toMinorUnits(body.price) : Number(body.amount));
+const pageOf = (url, size = 50) => { const page = Math.max(1, Number(url.searchParams.get('page')) || 1); return { page, size, offset: (page - 1) * size }; };
 
 async function sales(url, csv, live) {
   const params = [live,text(url.searchParams.get('search')),text(url.searchParams.get('status')),text(url.searchParams.get('product')),date(url.searchParams.get('from')),date(url.searchParams.get('to')),text(url.searchParams.get('fulfilment'))];
@@ -22,7 +28,8 @@ async function sales(url, csv, live) {
     WHERE o.livemode=$1 AND ($2='' OR p.display_name ILIKE '%'||$2||'%' OR p.account_email ILIKE '%'||$2||'%' OR o.id::text=$2)
     AND ($3='' OR o.state=$3) AND ($4='' OR i.product=$4) AND ($5::timestamptz IS NULL OR o.created_at >= $5) AND ($6::timestamptz IS NULL OR o.created_at < $6+interval '1 day')
     AND ($7='' OR access.fulfilled=($7='fulfilled'))`;
-  const rows = await query(`SELECT o.id,o.user_id,o.state,o.created_at,o.paid_at,o.payment_intent,o.refunded,o.discount,p.display_name,p.account_email,i.title,i.product,i.amount,i.currency,access.fulfilled ${where} ORDER BY o.created_at DESC LIMIT ${csv ? 10000 : 200}`,params);
+  const paging = pageOf(url);
+  const rows = await query(`SELECT o.id,o.user_id,o.state,o.created_at,o.paid_at,o.payment_intent,o.refunded,o.discount,p.display_name,p.account_email,i.title,i.product,i.amount,i.currency,access.fulfilled,count(*) OVER () AS total_rows ${where} ORDER BY o.created_at DESC ${csv ? '' : `LIMIT ${paging.size} OFFSET ${paging.offset}`}`,params);
   if (csv) {
     const headers = ['id','display_name','account_email','title','product','created_at','paid_at','amount','currency','state','payment_intent','refunded','discount','fulfilled'];
     const cell = (value) => { const output = String(value ?? ''); return `"${(/^[\s]*[=+\-@\t\r]/.test(output) ? `'${output}` : output).replaceAll('"','""')}"`; };
@@ -34,7 +41,8 @@ async function sales(url, csv, live) {
     count(*) FILTER(WHERE o.state='failed')::int AS failed,count(*) FILTER(WHERE o.state='disputed')::int AS disputed
     ${where} GROUP BY i.currency,i.product,i.title ORDER BY i.title`,params);
   const [grants] = await query(`SELECT count(*) FILTER(WHERE source='free')::int AS free,count(*) FILTER(WHERE source='complimentary')::int AS complimentary FROM education_entitlements WHERE ($1='' OR product=$1) AND ($2::timestamptz IS NULL OR granted_at >= $2) AND ($3::timestamptz IS NULL OR granted_at < $3+interval '1 day')`,[params[3],params[4],params[5]]);
-  return json({rows,totals,grants,live});
+  const total = rows[0] ? Number(rows[0].total_rows) : 0;
+  return json({rows:rows.map(({total_rows:_ignored,...row}) => row),totals,grants,live,total,page:paging.page,pages:Math.max(1,Math.ceil(total/paging.size))});
 }
 
 async function productSave(body, admin, deployment) {
@@ -45,19 +53,26 @@ async function productSave(body, admin, deployment) {
   const releasesAt = date(body.releases_at);
   const title = text(body.title,200);
   const terms = text(body.terms,6000);
-  const amount = Number(body.amount);
-  const currency = text(body.currency,3).toLowerCase();
+  const amount = priceFrom(body);
+  const currency = (text(body.currency,3) || 'gbp').toLowerCase();
   const stripeProduct = text(body.stripe_product,100) || null;
   const stripePrice = text(body.stripe_price,100) || null;
-  if (!safeSlug(slug) || !safeSlug(body.category) || !title || !text(body.summary) || !text(body.author) || (!bool(body.online) && !bool(body.downloadable)) || (status==='scheduled' && !releasesAt)) return json({error:'Complete the title, category, author, summary and delivery settings.'},400);
+  if (!safeSlug(slug)) return json({error:'Enter a product URL slug using lower-case letters, numbers and hyphens.'},400);
+  if (!title) return json({error:'Enter a title.'},400);
+  if (!text(body.summary)) return json({error:'Enter a short description.'},400);
+  if (!text(body.author)) return json({error:'Enter the authors.'},400);
+  if (!bool(body.online) && !bool(body.downloadable)) return json({error:'Choose at least one delivery method: online reading or PDF download.'},400);
+  if (status==='scheduled' && !releasesAt) return json({error:'Choose a scheduled release date and time.'},400);
+  if (!safeSlug(body.category) || !title || !text(body.summary) || !text(body.author) || (!bool(body.online) && !bool(body.downloadable)) || (status==='scheduled' && !releasesAt)) return json({error:'Complete the title, category, author, summary and delivery settings.'},400);
   if (slug===FREE_GUIDE && (paid || !body.online || !body.downloadable || !body.printable)) return json({error:'The existing challenge guide must stay free, readable, downloadable and printable.'},400);
-  if (paid && (!Number.isInteger(amount) || amount < 1 || amount > 10000000 || !/^[a-z]{3}$/.test(currency))) return json({error:'Enter a valid price in minor currency units.'},400);
+  if (paid && (!Number.isInteger(amount) || amount < 1 || amount > 10000000 || !/^[a-z]{3}$/.test(currency))) return json({error:'Enter a price in pounds and pence, for example 4.99.'},400);
   if (paid && (stripePrice || stripeProduct) && (!/^prod_\w+$/.test(stripeProduct || '') || !/^price_\w+$/.test(stripePrice || ''))) return json({error:'Enter both Stripe identifiers.'},400);
   if (['scheduled','published'].includes(status)) {
     const [version] = await query(`SELECT * FROM education_versions WHERE product=$1 AND published_at<=coalesce($2,now()) ORDER BY published_at DESC LIMIT 1`,[slug,status==='scheduled' ? releasesAt : null]);
-    if (!version || (version.asset_key!=='builtin-free' && !await approvedBytes(version))) return json({error:'Upload and verify a published edition before making this product public.'},409);
+    if (!version || (version.asset_key!=='builtin-free' && !await approvedBytes(version))) return json({error:'This product cannot be published yet: upload a PDF edition and release it (Edition history → Release edition) first. Your other changes were not saved; save as Draft to keep them.'},409);
     if (paid) {
-      if (!canCheckout(deployment) || !stripePrice || !stripeProduct || !terms) return json({error:'Paid products require verified Stripe configuration and purchase terms before publishing.'},409);
+      const missing=[!canCheckout(deployment) && 'Stripe checkout is not configured in this environment',!stripeProduct && 'a Stripe Product ID',!stripePrice && 'a Stripe Price ID',!terms && 'purchase and access terms'].filter(Boolean);
+      if (missing.length) return json({error:`This paid product cannot be published yet. Missing: ${missing.join(', ')}. Save as Draft to keep your changes.`},409);
       try { await verifyPrice(stripeClient(),stripeProduct,stripePrice,amount,currency,live); } catch { return json({error:'Stripe did not verify this one-off price, currency or product.'},409); }
     }
   }
@@ -85,20 +100,21 @@ async function planSave(body, admin, deployment) {
   const slug = body.slug;
   const status = planStates.includes(body.status) ? body.status : 'draft';
   const live = deployment==='production';
-  const amount = Number(body.amount);
-  const currency = text(body.currency,3).toLowerCase();
+  const amount = priceFrom(body);
+  const currency = (text(body.currency,3) || 'gbp').toLowerCase();
   const interval = body.billing_interval==='year' ? 'year' : 'month';
   const name = text(body.name,200);
   const terms = text(body.terms,6000);
   const stripeProduct = text(body.stripe_product,100) || null;
   const stripePrice = text(body.stripe_price,100) || null;
   if (!safeSlug(slug) || !safeSlug(body.tier_id) || !name) return json({error:'Complete the plan URL slug, tier and name.'},400);
-  if (!Number.isInteger(amount) || amount < 1 || amount > 10000000 || !/^[a-z]{3}$/.test(currency)) return json({error:'Enter a valid recurring price in minor currency units.'},400);
+  if (!Number.isInteger(amount) || amount < 1 || amount > 10000000 || !/^[a-z]{3}$/.test(currency)) return json({error:'Enter the recurring price in pounds and pence, for example 4.99.'},400);
   if ((stripePrice || stripeProduct) && (!/^prod_\w+$/.test(stripeProduct || '') || !/^price_\w+$/.test(stripePrice || ''))) return json({error:'Enter both Stripe identifiers.'},400);
   const [tier] = await query('SELECT id FROM membership_tiers WHERE id=$1',[body.tier_id]);
   if (!tier) return json({error:'Choose an existing membership tier.'},400);
   if (status==='published') {
-    if (!canCheckout(deployment) || !stripePrice || !stripeProduct || !terms) return json({error:'Publishing a paid membership requires verified Stripe configuration for this environment and membership terms.'},409);
+    const missing=[!canCheckout(deployment) && 'Stripe checkout is not configured in this environment',!stripeProduct && 'a Stripe Product ID',!stripePrice && 'a recurring Stripe Price ID',!terms && 'membership terms'].filter(Boolean);
+    if (missing.length) return json({error:`This membership plan cannot be published yet. Missing: ${missing.join(', ')}. Save as Draft to keep your changes.`},409);
     try { await verifyRecurringPrice(stripeClient(),stripeProduct,stripePrice,amount,currency,interval,live); } catch { return json({error:'Stripe did not verify this recurring price, interval, currency or product.'},409); }
   }
   await transaction(async (execute) => {
@@ -120,13 +136,15 @@ async function planSave(body, admin, deployment) {
 
 async function subscriptions(url, live) {
   const params=[live,text(url.searchParams.get('search')),text(url.searchParams.get('status'))];
-  const rows=await query(`SELECT s.id,s.user_id,s.status,s.cancel_at_period_end,s.current_period_end,s.started_at,s.canceled_at,s.ended_at,s.created_at,s.stripe_subscription,s.stripe_customer,
+  const paging=pageOf(url);
+  const rows=await query(`SELECT count(*) OVER () AS total_rows,s.id,s.user_id,s.status,s.cancel_at_period_end,s.current_period_end,s.started_at,s.canceled_at,s.ended_at,s.created_at,s.stripe_subscription,s.stripe_customer,
       mp.name,price.amount,price.currency,price.billing_interval,p.display_name,p.account_email,
       coalesce((SELECT jsonb_agg(jsonb_build_object('id',i.id,'number',i.number,'status',i.status,'amount_paid',i.amount_paid,'amount_refunded',i.amount_refunded,'currency',i.currency,'paid_at',i.paid_at,'payment_intent',i.payment_intent) ORDER BY coalesce(i.paid_at,i.created_at) DESC)
         FROM membership_invoices i WHERE i.subscription_id=s.id),'[]'::jsonb) AS invoices
     FROM membership_subscriptions s JOIN membership_plans mp ON mp.slug=s.plan JOIN membership_plan_prices price ON price.id=s.price_id LEFT JOIN profiles p ON p.id=s.user_id
-    WHERE s.livemode=$1 AND ($2='' OR p.display_name ILIKE '%'||$2||'%' OR p.account_email ILIKE '%'||$2||'%' OR s.id::text=$2 OR s.stripe_subscription=$2) AND ($3='' OR s.status=$3)
-    ORDER BY s.created_at DESC LIMIT 200`,params);
+    WHERE s.livemode=$1 AND ($2='' OR p.display_name ILIKE '%'||$2||'%' OR p.account_email ILIKE '%'||$2||'%' OR s.id::text=$2 OR s.stripe_subscription=$2)
+      AND ($3='' OR s.status=$3 OR ($3='problem' AND s.status IN ('past_due','unpaid','incomplete')) OR ($3='paid' AND s.status IN ('active','trialing','past_due')))
+    ORDER BY s.created_at DESC LIMIT ${paging.size} OFFSET ${paging.offset}`,params);
   const totals=await query(`SELECT mp.name,price.currency,count(*) FILTER(WHERE s.status IN ('active','trialing','past_due'))::int AS active,
       count(*) FILTER(WHERE s.status IN ('active','trialing','past_due') AND s.cancel_at_period_end)::int AS cancelling,
       count(*) FILTER(WHERE s.status='past_due')::int AS past_due,count(*) FILTER(WHERE s.status='canceled')::int AS cancelled,
@@ -135,7 +153,8 @@ async function subscriptions(url, live) {
       coalesce(sum((SELECT coalesce(sum(i.amount_refunded),0) FROM membership_invoices i WHERE i.subscription_id=s.id)),0)::int AS refunded
     FROM membership_subscriptions s JOIN membership_plans mp ON mp.slug=s.plan JOIN membership_plan_prices price ON price.id=s.price_id
     WHERE s.livemode=$1 AND s.status NOT IN ('pending','expired') GROUP BY mp.name,price.currency ORDER BY mp.name`,[live]);
-  return json({rows,totals,live});
+  const total=rows[0]?Number(rows[0].total_rows):0;
+  return json({rows:rows.map(({total_rows:_ignored,...row}) => row),totals,live,total,page:paging.page,pages:Math.max(1,Math.ceil(total/paging.size))});
 }
 
 async function publishGuideSandbox(admin, deployment) {
@@ -248,14 +267,20 @@ export default async function adminEducation(request,context) {
         await audit(query,user.id,'licence_lookup',reference);
         return json({grants:await query(`SELECT l.user_id,l.product,p.display_name,e.id,e.source,e.granted_at,e.expires_at,e.revoked_at,e.granted_by,e.reason FROM education_licences l JOIN profiles p ON p.id=l.user_id LEFT JOIN education_entitlements e ON e.user_id=l.user_id AND e.product=l.product WHERE l.reference=$1`,[reference])});
       }
-      if (action==='grants') return json({grants:await query(`SELECT e.id,e.user_id,e.product,e.granted_at,e.expires_at,e.revoked_at,e.granted_by,e.reason,l.reference,p.display_name FROM education_entitlements e JOIN education_licences l USING(user_id,product) JOIN profiles p ON p.id=e.user_id WHERE e.source='complimentary' AND ($1='' OR e.user_id=$1) ORDER BY e.granted_at DESC LIMIT 200`,[search])});
+      if (action==='grants') {
+        const paging=pageOf(url);
+        const rows=await query(`SELECT count(*) OVER () AS total_rows,e.id,e.user_id,e.product,ep.title,e.granted_at,e.expires_at,e.revoked_at,e.granted_by,g.display_name AS granted_by_name,e.reason,l.reference,p.display_name FROM education_entitlements e JOIN education_licences l USING(user_id,product) JOIN profiles p ON p.id=e.user_id LEFT JOIN profiles g ON g.id=e.granted_by LEFT JOIN education_products ep ON ep.slug=e.product WHERE e.source='complimentary' AND ($1='' OR e.user_id=$1) ORDER BY e.granted_at DESC LIMIT ${paging.size} OFFSET ${paging.offset}`,[search]);
+        const total=rows[0]?Number(rows[0].total_rows):0;
+        return json({grants:rows.map(({total_rows:_ignored,...row}) => row),total,page:paging.page,pages:Math.max(1,Math.ceil(total/paging.size))});
+      }
       if (action==='subscriptions') return await subscriptions(url,live);
       const [products,categories,versions,tiers,benefits,navigation,campaigns,plans]=await Promise.all([
         query(`SELECT p.*,price.amount,price.currency,price.stripe_product,price.stripe_price FROM education_products p LEFT JOIN education_prices price ON price.product=p.slug AND price.active AND price.livemode=$1 ORDER BY p.position,p.title`,[live]),
         query('SELECT * FROM education_categories ORDER BY name'),query('SELECT id,product,edition,page_count,uploaded_at,published_at,uploaded_by,changes FROM education_versions ORDER BY uploaded_at DESC'),query('SELECT id,name FROM membership_tiers ORDER BY name'),query('SELECT * FROM education_membership_benefits'),query('SELECT links FROM education_navigation WHERE id=true'),query('SELECT * FROM education_campaigns ORDER BY priority DESC'),
         query(`SELECT ${planProjection} FROM membership_plans mp ${planJoins} ORDER BY mp.position,mp.name`,[live]),
       ]);
-      return json({products,categories,versions,tiers,benefits,links:navigation[0]?.links,campaigns,plans,checkout:canCheckout(deployment),live,sandbox:readyForCheckout(deployment),liveStatus:liveCheckoutStatus(deployment)});
+      const readiness=await productReadiness(deployment);
+      return json({products,categories,versions,tiers,benefits,links:navigation[0]?.links,campaigns,plans,readiness,checkout:canCheckout(deployment),live,sandbox:readyForCheckout(deployment),liveStatus:liveCheckoutStatus(deployment)});
     }
     if (request.method!=='POST') return json({error:'Method not allowed.'},405);
     if (!isSameOrigin(request)) return json({error:'Invalid origin.'},403);

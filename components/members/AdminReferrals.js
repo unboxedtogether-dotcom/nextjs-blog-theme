@@ -1,46 +1,37 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import BrandLoader from '../BrandLoader';
-import { emailStatusLabels, emailStatusTone, referralStage, referralStageLabels, referralStageTone } from '../../utils/member-status.mjs';
-import { StatusPill, formatDate, readJson } from './AdminUi';
+import { emailStatusLabels, emailStatusTone, referralMilestones, referralStage, referralStageLabels, referralStageTone } from '../../utils/member-status.mjs';
+import { Pager, StatusPill, formatDate, useAdminData } from './AdminUi';
 
-// Every referral with its furthest milestone. Recipient addresses are shown
-// to admins only; invitation tokens are never sent to the browser.
-export default function AdminReferrals({ onOpenMember }) {
-  const [state, setState] = useState({ loading: true, error: '', data: null });
-  const [stage, setStage] = useState('');
-  const load = useCallback(() => {
-    fetch('/api/admin/members?view=referrals')
-      .then((response) => readJson(response, 'Referrals could not be loaded.'))
-      .then((data) => setState({ loading: false, error: '', data }))
-      .catch((error) => setState({ loading: false, error: error.message, data: null }));
-  }, []);
-  useEffect(() => { load(); }, [load]);
-  const refresh = () => {
-    setState((current) => ({ ...current, loading: true }));
-    load();
-  };
+// Every referral with its furthest milestone. Each card opens exactly the
+// referrals it counts: a referral keeps every milestone it has reached.
+// Recipient addresses are shown to admins only; tokens never reach the browser.
+export default function AdminReferrals({ initialMilestone = 'created', onOpenMember }) {
+  const [filters, setFilters] = useState({ milestone: referralMilestones[initialMilestone] ? initialMilestone : 'created', q: '', page: 1 });
+  const [term, setTerm] = useState('');
+  const params = new URLSearchParams({ view: 'referrals', milestone: filters.milestone, q: filters.q, page: String(filters.page) });
+  const { data, loading, error, reload } = useAdminData(`/api/admin/members?${params}`);
 
-  if (state.loading && !state.data) return <BrandLoader label="Loading referrals…" />;
-  if (state.error) return <p className="onboarding-error" role="alert">{state.error}</p>;
-  const { referrals, communications } = state.data;
-  const totals = communications.referrals;
-  const rows = referrals.map((item) => ({ ...item, stage: referralStage({ ...item, onboarded_at: item.registered_onboarded ? item.registered_at : null }) }));
-  const shown = stage ? rows.filter((item) => item.stage === stage) : rows;
-  const tiles = [
-    ['Invitations created', totals.created], ['Shared by members', totals.shared], ['Emails accepted by provider', totals.emails_sent],
-    ['Emails pending or failed', totals.emails_pending_or_failed], ['Links opened', totals.opened], ['Registered interest', totals.interested],
-    ['Registered as members', totals.registered], ['Completed onboarding', totals.onboarded],
-  ];
+  if (loading && !data) return <BrandLoader label="Loading referrals…" />;
+  if (error && !data) return <p className="onboarding-error" role="alert">{error}</p>;
+  const totals = data.communications.referrals;
+  const rows = data.referrals.map((item) => ({ ...item, stage: referralStage({ ...item, onboarded_at: item.registered_onboarded ? item.registered_at : null }) }));
 
   return (
     <div className="admin-progress">
       <section className="profile-panel">
         <div className="admin-panel-head">
           <h2>Referrals</h2>
-          <button className="member-button secondary" type="button" onClick={refresh} disabled={state.loading}>{state.loading ? 'Refreshing…' : 'Refresh'}</button>
+          <button className="member-button secondary" type="button" onClick={reload} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
         </div>
-        <p>Members share a personal invitation link themselves. Unboxed Together only emails a friend directly when that person had already given verified consent to our emails, so most invitations show “Created – awaiting member sharing” or “Shared by member”. Link opens are recorded without cookies.</p>
-        <ul className="admin-tiles">{tiles.map(([label, value]) => <li key={label}><strong>{value}</strong><span>{label}</span></li>)}</ul>
+        <p>Members share a personal invitation link themselves. Unboxed Together only emails a friend directly when that person had already given verified consent to our emails, so most invitations are shared by the member. Link opens are recorded without cookies.</p>
+        <ul className="admin-tiles is-interactive is-compact">
+          {Object.entries(referralMilestones).map(([key, item]) => (
+            <li key={key} className={filters.milestone === key ? 'is-current' : ''}>
+              <button type="button" aria-pressed={filters.milestone === key} onClick={() => setFilters((old) => ({ ...old, milestone: key, page: 1 }))}><strong>{totals.milestones[key]}</strong><span>{item.label}</span></button>
+            </li>
+          ))}
+        </ul>
         {totals.topReferrers.length > 0 && (
           <>
             <h3>Most active referrers</h3>
@@ -49,20 +40,19 @@ export default function AdminReferrals({ onOpenMember }) {
         )}
       </section>
       <section className="profile-panel">
-        <h2>{shown.length} {shown.length === 1 ? 'referral' : 'referrals'}</h2>
-        <div className="admin-search">
-          <select className="wq-input" aria-label="Referral status" value={stage} onChange={(event) => setStage(event.target.value)}>
-            <option value="">Any status</option>
-            {Object.entries(referralStageLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </div>
+        <h2>{referralMilestones[filters.milestone].label}: {data.total}</h2>
+        <form className="admin-search" role="search" onSubmit={(event) => { event.preventDefault(); setFilters((old) => ({ ...old, q: term.trim(), page: 1 })); }}>
+          <label className="sr-only" htmlFor="referral-search">Search referrals</label>
+          <input id="referral-search" className="wq-input" type="search" value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Search by member, friend or email" />
+          <button className="member-button" type="submit">Search</button>
+        </form>
         <div className="admin-table-wrap">
           <table className="admin-table">
-            <thead><tr><th>Referred by</th><th>Friend</th><th>Invited</th><th>Status</th><th>Email</th><th>Opened</th><th>Registered</th></tr></thead>
-            <tbody>{shown.map((item) => (
+            <thead><tr><th>Referred by</th><th>Friend</th><th>Invited</th><th>Furthest stage</th><th>Email</th><th>Opened</th><th>Registered</th></tr></thead>
+            <tbody>{rows.map((item) => (
               <tr key={item.id}>
                 <td><button className="text-button inline" type="button" onClick={() => onOpenMember(item.referrer_user_id)}>{item.referrer_name || 'Member'}</button>{item.source === 'legacy_email' && <small>From the earlier email form</small>}</td>
-                <td>{item.recipient_name || '—'}<small>{item.recipient_email || 'Link only'}</small></td>
+                <td className="admin-wrap">{item.recipient_name || '—'}<small>{item.recipient_email || 'Link only'}</small></td>
                 <td>{formatDate(item.created_at)}</td>
                 <td><StatusPill tone={referralStageTone[item.stage]}>{referralStageLabels[item.stage]}</StatusPill></td>
                 <td>{item.email_status ? <StatusPill tone={emailStatusTone[item.email_status]}>{emailStatusLabels[item.email_status]}</StatusPill> : <small>Not emailed by us</small>}{item.email_error && <small>{item.email_error}</small>}</td>
@@ -71,8 +61,9 @@ export default function AdminReferrals({ onOpenMember }) {
               </tr>
             ))}</tbody>
           </table>
-          {!shown.length && <p>No referrals yet.</p>}
+          {!rows.length && <p className="admin-empty-state">No referrals at this stage yet.</p>}
         </div>
+        <Pager page={data.page} pages={data.pages} total={data.total} noun="referrals" busy={loading} onPage={(page) => setFilters((old) => ({ ...old, page }))} />
       </section>
     </div>
   );

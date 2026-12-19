@@ -87,3 +87,8 @@ included_files = [
   for = "/api/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
+
+# System status compares the applied database migrations with the files
+# shipped in this deploy (names only).
+[functions.admin-system-status]
+  included_files = ["netlify/database/migrations/*.sql"]
