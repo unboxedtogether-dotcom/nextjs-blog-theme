@@ -4,8 +4,9 @@ import MemberDetail from './AdminQuestionnaireDetail';
 import { MemberProgress } from './AdminProgress';
 import SubmissionVersions, { submissionStatus } from './SubmissionView';
 import { CheckinCell, EmailCell, WelcomeCell } from './AdminMembers';
-import { ConfirmDialog, ReminderDialog, SaveStatus, StatusPill, formatDate, formatDateTime, formatDay, postJson, readJson } from './AdminUi';
+import { ReminderDialog, SaveStatus, StatusPill, formatDate, formatDateTime, formatDay, postJson, readJson } from './AdminUi';
 import AdminAvatar from './AdminAvatar';
+import AdminVerificationReminder from './AdminVerificationReminder';
 import { memberTypes } from '../../utils/member-types.mjs';
 import { formatMoney } from '../../utils/money.mjs';
 import { milestoneStates, progressSummary, statusLabels as challengeStatusLabels, ukToday } from '../../utils/barcode-challenge/schedule.mjs';
@@ -78,9 +79,6 @@ export default function AdminMemberRecord({ id, onClose, onName, onNavigate, onC
   const [view, setView] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [openEmail, setOpenEmail] = useState('');
-  const [confirmVerification, setConfirmVerification] = useState(false);
-  const [verificationBusy, setVerificationBusy] = useState(false);
-  const [verificationStatus, setVerificationStatus] = useState(null);
 
   const load = useCallback(() => {
     fetch(`/api/admin/members?member=${encodeURIComponent(id)}`)
@@ -89,28 +87,6 @@ export default function AdminMemberRecord({ id, onClose, onName, onNavigate, onC
       .catch((error) => setState({ loading: false, error: error.message, data: null }));
   }, [id, onName]);
   useEffect(load, [load]);
-
-  const sendVerificationReminder = async () => {
-    setVerificationBusy(true);
-    setVerificationStatus(null);
-    try {
-      const { status } = await readJson(await postJson('/api/admin/members', { action: 'send_verification_reminder', member: id }), 'The reminder could not be requested.');
-      const results = {
-        sent: { text: 'Verification reminder accepted by the email provider.', tone: 'green' },
-        queued: { text: 'Verification reminder queued. It has not been confirmed as sent.' },
-        cancelled: { text: 'The reminder was cancelled and no email was sent.', tone: 'red' },
-        failed: { text: 'The reminder could not be sent. See Emails & reminders for details.', tone: 'red' },
-      };
-      setVerificationStatus(results[status] || results.queued);
-      load();
-      onChanged?.();
-    } catch (error) {
-      setVerificationStatus({ text: error.message, tone: 'red' });
-    } finally {
-      setVerificationBusy(false);
-      setConfirmVerification(false);
-    }
-  };
 
   const openSubmission = async (submissionId) => {
     setView({ type: 'submission', loading: true });
@@ -129,7 +105,7 @@ export default function AdminMemberRecord({ id, onClose, onName, onNavigate, onC
   if (state.loading) return <BrandLoader label="Loading member record…" />;
   if (state.error) return <div className="admin-progress"><section className="profile-panel"><button className="text-button" type="button" onClick={onClose}>← Back to members</button><p className="onboarding-error" role="alert">{state.error}</p></section></div>;
 
-  const { member, submissions, consent, optionalSections, emails, referrals, referredBy, progress, timeline, emailDelivery, verificationReminderEligible, library, orders, subscriptions, challenge, notes, messages, live } = state.data;
+  const { member, submissions, consent, optionalSections, emails, referrals, referredBy, progress, timeline, emailDelivery, library, orders, subscriptions, challenge, notes, messages, live } = state.data;
   const today = ukToday();
   const checkinDates = submissions.filter((row) => row.form_type === 'weekly_checkin' && row.revision_number === 0).map((row) => row.entry_date || String(row.submitted_at).slice(0, 10));
   const challengeState = challenge ? progressSummary(challenge, today) : null;
@@ -163,7 +139,9 @@ export default function AdminMemberRecord({ id, onClose, onName, onNavigate, onC
         <h3>Member overview</h3>
         <dl className="submission-meta">
           <div><dt>Date joined</dt><dd>{formatDate(member.signed_up_at)}</dd></div>
-          <div><dt>Account status</dt><dd>{member.email_verified ? <StatusPill tone="green">Email verified{member.email_verified_at ? ` ${formatDate(member.email_verified_at)}` : ''}</StatusPill> : <StatusPill tone="amber">Email not verified</StatusPill>} {member.identity_missing && <StatusPill tone="red">No Identity account</StatusPill>} <StatusPill tone={member.membership_status === 'active' ? 'blue' : 'grey'}>{`Membership ${member.membership_status}`}</StatusPill></dd></div>
+          <div><dt>Account status</dt><dd>{member.email_verified ? <StatusPill tone="green">Email verified{member.email_verified_at ? ` ${formatDate(member.email_verified_at)}` : ''}</StatusPill> : <StatusPill tone="amber">Email not verified</StatusPill>} {member.identity_missing && <StatusPill tone="red">No Identity account</StatusPill>} <StatusPill tone={member.membership_status === 'active' ? 'blue' : 'grey'}>{`Membership ${member.membership_status}`}</StatusPill></dd>
+            {!member.email_verified && <dd><AdminVerificationReminder member={member} live={live} emailDelivery={emailDelivery} onRequested={() => { load(); onChanged?.(); }} /></dd>}
+          </div>
           <div><dt>Membership type (profile label)</dt><dd>{memberTypes[member.member_type]}</dd></div>
           <div><dt>Paid subscription (Stripe)</dt><dd>{member.subscription.state === 'none' ? 'None' : `${member.subscription.plan} · ${member.subscription.status}${member.subscription.cancel_at_period_end ? ' · cancels at period end' : ''}`}</dd></div>
           <div><dt>Last recorded activity</dt><dd>{formatDateTime(member.last_activity_at)}{member.active ? ' · active in the last 30 days' : ''}</dd></div>
@@ -172,17 +150,6 @@ export default function AdminMemberRecord({ id, onClose, onName, onNavigate, onC
           <div><dt>Messages</dt><dd>{messages ? `${messages.total} sent · ${messages.unread} unread${messages.support ? ` · ${messages.support} support ${messages.support === 1 ? 'request' : 'requests'}` : ''}` : '—'}</dd></div>
           {referredBy && <div><dt>Referred by</dt><dd>{referredBy.referrer_name || 'A member'} ({referredBy.attributed_by === 'token' ? 'invitation link' : 'matching email'})</dd></div>}
         </dl>
-        {verificationReminderEligible && (
-          <div>
-            <p className="settings-note">A verification reminder explains how to request a fresh link. It does not verify the account or resend the original link.</p>
-            <button className="member-button secondary" type="button" disabled={!live || !emailDelivery || member.email_suppressed || verificationBusy} onClick={() => setConfirmVerification(true)}>Send verification reminder</button>
-            {!live && <p className="settings-note">Verification reminders can only be sent from the live site.</p>}
-            {confirmVerification && <ConfirmDialog title="Send verification reminder?" confirmLabel="Send reminder" busy={verificationBusy} onConfirm={sendVerificationReminder} onCancel={() => setConfirmVerification(false)}>
-              <p>Send instructions to the member’s current account email. This does not send a verification link.</p>
-            </ConfirmDialog>}
-          </div>
-        )}
-        <SaveStatus status={verificationStatus} />
         <div className="card-actions">
           {Object.entries(reminderTemplates).map(([type, template]) => (
             <button key={type} className="member-button secondary" type="button" disabled={!member.can_remind[type]} title={member.remind_reasons[type] || ''} onClick={() => setDialog({ type, members: [id] })}>

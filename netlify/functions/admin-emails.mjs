@@ -3,7 +3,7 @@ import { getUser, verifyRequestOrigin } from '@netlify/identity';
 import { authoriseAdmin, logAdminAccess, notAllowlistedMessage, withMemberAccess } from './_shared/member-access.mjs';
 import { emailDeliveryConfigured, retryEmail } from './_shared/email.mjs';
 import { loadIdentityAccount } from './_shared/identity-accounts.mjs';
-import { emailStatusCounts, loadMembers } from './_shared/member-directory.mjs';
+import { emailStatusCounts, isLiveEnvironment, loadMembers } from './_shared/member-directory.mjs';
 import { recipientHasEmailConsent } from './_shared/referrals.mjs';
 import { emailStatusGroups, reminderEligibility } from '../../utils/member-status.mjs';
 
@@ -97,7 +97,7 @@ async function stillWanted(adminId, row) {
 }
 
 // Emails & reminders for allowlisted administrators.
-export default async function adminEmails(request) {
+export default async function adminEmails(request, context) {
   const user = await getUser();
   if (!user) return json({ error: 'Please log in to continue.' }, 401);
   if (!(await authoriseAdmin(user))) return json({ error: (user.roles || []).includes('admin') ? notAllowlistedMessage : 'You do not have access to this area.' }, 403);
@@ -136,7 +136,7 @@ export default async function adminEmails(request) {
   const body = await request.json().catch(() => ({}));
   if (body.action !== 'retry') return json({ error: 'Unknown action.' }, 422);
   if (!isUuid(body.id)) return json({ error: 'That email could not be found.' }, 404);
-  const result = await retryEmail(body.id, user.id, (row) => stillWanted(user.id, row));
+  const result = await retryEmail(body.id, user.id, (row) => stillWanted(user.id, row), { live: isLiveEnvironment(context) });
   const [row] = await db.sql`SELECT user_id, kind FROM email_outbox WHERE id = ${body.id}`;
   await withMemberAccess(user.id, (query) => logAdminAccess(
     query, user.id, row && row.kind !== 'friend_referral' ? row.user_id : null, 'retry_email', 'email', body.id, result.error ? `refused: ${result.error}` : 'retried',

@@ -378,7 +378,7 @@ async function claimQueued(ids, limit) {
 
 // Sends queued emails. Safe to call repeatedly and concurrently: each email
 // is claimed by one caller only. Does nothing without a provider.
-export async function deliverQueuedEmails({ ids = null, limit = 20 } = {}) {
+export async function deliverQueuedEmails({ ids = null, limit = 20, live = process.env.CONTEXT === 'production' } = {}) {
   if (!emailDeliveryConfigured()) return { sent: 0, failed: 0, configured: false, results: [] };
   const rows = await claimQueued(ids, limit);
   let sent = 0;
@@ -394,7 +394,7 @@ export async function deliverQueuedEmails({ ids = null, limit = 20 } = {}) {
     await recordEmailEvent(row.id, 'attempt', { actor: 'system', detail: `Attempt ${row.attempts}` });
     try {
       if (row.kind === 'verification_reminder') {
-        const account = process.env.CONTEXT === 'production' && row.user_id ? await admin.getUser(row.user_id).catch((error) => {
+        const account = live && row.user_id ? await admin.getUser(row.user_id).catch((error) => {
           if (error.status === 404) return null;
           throw new Error('Could not recheck the account in Identity.');
         }) : null;
@@ -436,7 +436,7 @@ export async function deliverQueuedEmails({ ids = null, limit = 20 } = {}) {
  * re-checks the reason for the email (for example that a reminder is still
  * needed) before anything is sent.
  */
-export async function retryEmail(id, adminId, stillWanted = async () => ({ ok: true })) {
+export async function retryEmail(id, adminId, stillWanted = async () => ({ ok: true }), { live } = {}) {
   const [row] = await db.sql`SELECT id, kind, status, user_id, referral_id, retry_count, payload FROM email_outbox WHERE id = ${id}`;
   if (!row) return { status: 404, error: 'That email could not be found.' };
   if (row.status !== 'failed') return { status: 409, error: 'Only failed emails can be retried. Bounced or complained addresses are never emailed again.' };
@@ -454,7 +454,7 @@ export async function retryEmail(id, adminId, stillWanted = async () => ({ ok: t
   `;
   if (!updated.length) return { status: 409, error: 'This email changed while you were looking at it. Please refresh.' };
   await recordEmailEvent(id, 'retried', { actor: adminId });
-  const delivery = await deliverQueuedEmails({ ids: [id] });
+  const delivery = await deliverQueuedEmails({ ids: [id], live });
   const [after] = await db.sql`SELECT status, last_error FROM email_outbox WHERE id = ${id}`;
   return { status: 200, email: after, configured: delivery.configured };
 }

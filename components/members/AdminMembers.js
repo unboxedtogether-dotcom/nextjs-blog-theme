@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import MemberAvatarAdmin from './AdminAvatar';
+import AdminVerificationReminder from './AdminVerificationReminder';
 import BrandLoader from '../BrandLoader';
 import { checkinStatusLabels, emailStatusLabels, emailStatusTone, reminderTemplates } from '../../utils/member-status.mjs';
 import { ReminderDialog, StatusPill, formatDate, formatDay, readJson } from './AdminUi';
@@ -230,6 +231,7 @@ export default function AdminMembers({ initialFilter = 'all', initialQuery = '',
                       <td><EmailCell member={member} /></td>
                       <td><div className="admin-table__actions">
                         <button className="text-button" type="button" onClick={() => onOpenMember(member.id)}>View member</button>
+                        <AdminVerificationReminder member={member} live={state.data.live} emailDelivery={state.data.emailDelivery} compact onRequested={() => { refresh(); onChanged?.(); }} />
                         {member.can_remind.welcome && <button className="text-button" type="button" onClick={() => openDialog('welcome', [member.id])}>Send welcome reminder</button>}
                         {member.can_remind.checkin && <button className="text-button" type="button" onClick={() => openDialog('checkin', [member.id])}>Send check-in reminder</button>}
                         {member.can_remind.baseline && <button className="text-button" type="button" onClick={() => openDialog('baseline', [member.id])}>Send onboarding reminder</button>}
