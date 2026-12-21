@@ -15,7 +15,8 @@ const isUuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}
 // The same status groups as every card that links here.
 const statusGroups = emailStatusGroups;
 const kindGroups = {
-  reminders: ['checkin_reminder', 'welcome_reminder', 'baseline_reminder'],
+  reminders: ['checkin_reminder', 'welcome_reminder', 'baseline_reminder', 'verification_reminder'],
+  verification: ['verification_reminder'],
   checkin: ['checkin_reminder'],
   welcome: ['welcome_reminder'],
   baseline: ['baseline_reminder'],

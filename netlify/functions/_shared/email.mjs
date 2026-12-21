@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { getDatabase } from '@netlify/database';
+import { admin } from '@netlify/identity';
 import {
   REFERRAL_BUTTON, REFERRAL_HEADLINE, REFERRAL_LEAD, REFERRAL_NOTE, REFERRAL_SUBJECT, referralInvitationText, referralKicker, referralOpening,
 } from '../../../utils/referral-invitation.mjs';
@@ -21,6 +22,7 @@ export const siteUrl = () => {
   return /^https?:\/\//i.test(base) ? base : `https://${base}`;
 };
 export const emailDeliveryConfigured = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+export const verificationReminderEligible = (account) => Boolean(account?.email && !account.confirmedAt && !account.invitedAt);
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const font = "font-family:'Source Sans 3','Segoe UI',Helvetica,Arial,sans-serif;";
@@ -74,6 +76,7 @@ const reminderFooter = (reason) => `You are receiving this because ${reason}. <a
 export const templateVersions = {
   interest_confirmation: 'v1', member_welcome: 'v1', welcome_reminder: 'v2', checkin_reminder: 'v2', baseline_reminder: 'v1', friend_referral: 'v3',
   food_network_admin_notice: 'v1', supplier_application_received: 'v1', challenge_reminder: 'v2',
+  verification_reminder: 'v1',
 };
 
 function educationMessage({ title, amount, refunded, currency, reference, terms, test, immediate, cancellation }, refund = false) {
@@ -85,6 +88,16 @@ function educationMessage({ title, amount, refunded, currency, reference, terms,
 }
 
 const templates = {
+  verification_reminder: () => {
+    const subject = 'Still need to verify your Unboxed Together email?';
+    const href = `${siteUrl()}/login`;
+    const lines = [
+      'Your Unboxed Together account is waiting for email verification. If you still have the original email, open it and select “Verify my email”.',
+      'Need a new link? Open the Unboxed Together login page, enter the email and password you signed up with, then select “Resend verification email”. Check your spam or junk folder too.',
+      'This reminder is not a verification link. If you have already verified your email or did not create an account, you can ignore it.',
+    ];
+    return { subject, html: brandedEmail({ preheader: subject, heading: subject, paragraphs: lines.map(escapeHtml), button: { label: 'Open login page', href } }), text: `${lines.join('\n\n')}\n\nOpen login page: ${href}` };
+  },
   education_purchase: (payload) => educationMessage(payload),
   education_refund: (payload) => educationMessage(payload,true),
   // Sent only to people who ticked a contact permission. Contains no questionnaire answers.
@@ -356,11 +369,11 @@ async function claimQueued(ids, limit) {
     ? db.sql`
       UPDATE email_outbox SET status = 'sending', last_attempt_at = NOW(), attempts = attempts + 1
       WHERE id IN (SELECT id FROM email_outbox WHERE status = 'queued' AND id = ANY(${ids}::uuid[]) FOR UPDATE SKIP LOCKED)
-      RETURNING id, kind, to_email, payload, attempts`
+      RETURNING id, kind, to_email, user_id, payload, attempts`
     : db.sql`
       UPDATE email_outbox SET status = 'sending', last_attempt_at = NOW(), attempts = attempts + 1
       WHERE id IN (SELECT id FROM email_outbox WHERE status = 'queued' AND attempts < ${MAX_ATTEMPTS} ORDER BY created_at LIMIT ${limit} FOR UPDATE SKIP LOCKED)
-      RETURNING id, kind, to_email, payload, attempts`;
+      RETURNING id, kind, to_email, user_id, payload, attempts`;
 }
 
 // Sends queued emails. Safe to call repeatedly and concurrently: each email
@@ -380,6 +393,19 @@ export async function deliverQueuedEmails({ ids = null, limit = 20 } = {}) {
     }
     await recordEmailEvent(row.id, 'attempt', { actor: 'system', detail: `Attempt ${row.attempts}` });
     try {
+      if (row.kind === 'verification_reminder') {
+        const account = process.env.CONTEXT === 'production' && row.user_id ? await admin.getUser(row.user_id).catch((error) => {
+          if (error.status === 404) return null;
+          throw new Error('Could not recheck the account in Identity.');
+        }) : null;
+        if (!verificationReminderEligible(account) || account.email !== row.to_email) {
+          const reason = 'The account no longer needs a verification reminder at this address.';
+          await db.sql`UPDATE email_outbox SET status = 'cancelled', last_error = ${reason} WHERE id = ${row.id}`;
+          await recordEmailEvent(row.id, 'cancelled', { actor: 'system', detail: reason });
+          results.push({ id: row.id, status: 'cancelled' });
+          continue;
+        }
+      }
       const messageId = await sendWithResend(templates[row.kind](row.payload), row.to_email, row.id);
       await db.sql`
         UPDATE email_outbox SET status = 'sent', sent_at = NOW(), payload = '{}'::jsonb, last_error = NULL, provider = 'resend', provider_message_id = ${messageId}
@@ -415,7 +441,7 @@ export async function retryEmail(id, adminId, stillWanted = async () => ({ ok: t
   if (!row) return { status: 404, error: 'That email could not be found.' };
   if (row.status !== 'failed') return { status: 409, error: 'Only failed emails can be retried. Bounced or complained addresses are never emailed again.' };
   if (row.retry_count >= MAX_MANUAL_RETRIES) return { status: 409, error: `This email has already been retried ${MAX_MANUAL_RETRIES} times.` };
-  if (!row.payload || !Object.keys(row.payload).length) return { status: 409, error: 'This email can no longer be rebuilt. Send a new one instead.' };
+  if (row.kind !== 'verification_reminder' && (!row.payload || !Object.keys(row.payload).length)) return { status: 409, error: 'This email can no longer be rebuilt. Send a new one instead.' };
   const check = await stillWanted(row);
   if (!check.ok) {
     await db.sql`UPDATE email_outbox SET status = 'cancelled', payload = '{}'::jsonb, last_error = ${`Cancelled on retry: ${check.reason}`} WHERE id = ${id} AND status = 'failed'`;

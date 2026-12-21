@@ -21,10 +21,11 @@ const dave = { sub: randomUUID(), email: 'dave@management.test', name: 'Dave Unv
 const admin = { sub: randomUUID(), email: 'admin@management.test', name: 'Management Admin', roles: ['member', 'admin'] };
 const best = { sleepQuality: 5, restedAfterSleep: 3, enoughSleep: 3, mood: 5, managingDemands: 5, energy: 5, focus: 5, regularMeals: 7, freshMeals: 7, fruitVeg: 3, hydration: 3, movementDays: 5 };
 const webhookSecret = `whsec_${Buffer.from('management-test-secret').toString('base64')}`;
+let identityOperator;
 
 function signInAs(member) {
   globalThis.netlifyIdentityContext = member
-    ? { user: { sub: member.sub, email: member.email, app_metadata: { roles: member.roles }, user_metadata: { full_name: member.name } } }
+    ? { ...identityOperator, user: { sub: member.sub, email: member.email, app_metadata: { roles: member.roles }, user_metadata: { full_name: member.name } } }
     : undefined;
 }
 
@@ -478,5 +479,55 @@ describe('member management, reminders and referrals', () => {
     const response = await call(fn.adminProgress, admin, 'GET', '/api/admin/progress?q=');
     assert.equal(response.status, 200, response.text);
     assert.equal(response.body.summary.members, 5, 'four test members plus the referred friend who signed up');
+  });
+
+  test('admins can send one verification reminder to a pending account, and delivery rechecks eligibility', async () => {
+    const context = process.env.CONTEXT;
+    const account = { id: randomUUID(), email: 'pending@management.test' };
+    await owner.query('INSERT INTO profiles (id, display_name) VALUES ($1, $2)', [account.id, 'Pending Member']);
+    const api = '/api/admin/members';
+    const body = { action: 'send_verification_reminder', member: account.id, email: 'not-the-account@management.test' };
+    const identityUrl = `${origin}/identity`;
+    useProvider();
+    const providerFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      if (url === `${identityUrl}/admin/users/${account.id}`) return Response.json(account);
+      if (String(url).startsWith(identityUrl)) return Response.json({}, { status: 404 });
+      return providerFetch(url, init);
+    };
+    identityOperator = { url: identityUrl, token: randomUUID() };
+    provider.requests = [];
+    provider.respond = () => ({ status: 200, body: { id: 'msg_verification_reminder' } });
+    try {
+      process.env.CONTEXT = 'deploy-preview';
+      assert.equal((await call(fn.adminMembers, admin, 'POST', api, body)).status, 403);
+      process.env.CONTEXT = 'production';
+      assert.equal((await call(fn.adminMembers, alice, 'POST', api, body)).status, 403);
+      assert.equal((await call(fn.adminMembers, admin, 'POST', api, body, { origin: 'https://other.test' })).status, 403);
+      account.confirmed_at = new Date().toISOString();
+      assert.equal((await call(fn.adminMembers, admin, 'POST', api, body)).status, 422);
+      delete account.confirmed_at;
+
+      const sent = await call(fn.adminMembers, admin, 'POST', api, body);
+      assert.equal(sent.status, 200, sent.text);
+      assert.equal(sent.body.status, 'sent');
+      assert.equal((await call(fn.adminMembers, admin, 'POST', api, body)).status, 409);
+      assert.equal(provider.requests.length, 1);
+      assert.equal(provider.requests[0].body.to[0], account.email);
+      assert.match(provider.requests[0].body.text, /Resend verification email/);
+      assert.match(provider.requests[0].body.text, /not a verification link/);
+      assert.equal(await count("SELECT COUNT(*)::int AS n FROM questionnaire_admin_access_log WHERE member_user_id = $1 AND action = 'send_reminder'", [account.id]), 1);
+
+      const pending = await email.queueEmail({ kind: 'verification_reminder', to: account.email, userId: account.id });
+      account.confirmed_at = new Date().toISOString();
+      const delivery = await email.deliverQueuedEmails({ ids: [pending] });
+      assert.equal(delivery.results[0].status, 'cancelled');
+      assert.equal(provider.requests.length, 1);
+    } finally {
+      if (context === undefined) delete process.env.CONTEXT;
+      else process.env.CONTEXT = context;
+      identityOperator = undefined;
+      stopProvider();
+    }
   });
 });

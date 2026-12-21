@@ -11,13 +11,36 @@ import {
 import { referralMilestones } from '../../utils/member-status.mjs';
 import { CHALLENGE_ID } from '../../utils/barcode-challenge/schedule.mjs';
 import { loadProgressState } from './_shared/progress-store.mjs';
-import { emailDeliveryConfigured } from './_shared/email.mjs';
+import { deliverQueuedEmails, emailAddressSuppressed, emailDeliveryConfigured, queueEmail, verificationReminderEligible } from './_shared/email.mjs';
 import { buildTimeline } from '../../utils/progress-timeline.mjs';
 import { SCORING_VERSION } from '../../utils/progress-checkin.mjs';
 
 const db = getDatabase();
 const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
 const json = (body, status = 200) => Response.json(body, { status, headers: noStore });
+
+async function sendVerificationReminder(adminId, memberId) {
+  if (!isLiveEnvironment()) return json({ error: 'Verification reminders are disabled outside the live site.' }, 403);
+  if (!emailDeliveryConfigured()) return json({ error: 'Reminder email delivery is not configured.' }, 503);
+  if (typeof memberId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(memberId)) {
+    return json({ error: 'Choose a valid member account.' }, 422);
+  }
+  const account = await loadIdentityAccount(memberId);
+  if (!account) return json({ error: 'The account could not be checked in Identity. No reminder was queued.' }, 422);
+  if (!verificationReminderEligible(account)) return json({ error: 'This account does not need a signup verification reminder.' }, 422);
+  if (await emailAddressSuppressed(account.email)) return json({ error: 'This address is suppressed. No reminder was queued.' }, 422);
+
+  const day = new Date().toISOString().slice(0, 10);
+  const emailId = await queueEmail({
+    kind: 'verification_reminder', to: account.email, userId: account.id, requestedBy: adminId,
+    idempotencyKey: `verification-reminder:${account.id}:${day}`,
+  });
+  if (!emailId) return json({ error: 'A verification reminder has already been queued for this account today.' }, 409);
+
+  await withMemberAccess(adminId, (query) => logAdminAccess(query, adminId, account.id, 'send_reminder', 'email', emailId, 'verification'), 'admin');
+  const delivery = await deliverQueuedEmails({ ids: [emailId] });
+  return json({ status: delivery.results[0]?.status || 'queued' });
+}
 
 // Weekly history without any answers: week, date, status and the score
 // stored under the scoring version it was calculated with.
@@ -189,7 +212,7 @@ export default async function adminMembers(request) {
       const referrals = await referralRows({ referrerId: memberId });
       const commerce = await memberCommerce(memberId, live);
       const { challengeEvents, ...commerceView } = commerce;
-      return json({ ...result, ...commerceView, live, referrals, timeline: memberTimeline(result, referrals, commerce), emailDelivery: emailDeliveryConfigured() });
+      return json({ ...result, ...commerceView, live, referrals, timeline: memberTimeline(result, referrals, commerce), emailDelivery: emailDeliveryConfigured(), verificationReminderEligible: verificationReminderEligible(account) });
     }
 
     const accounts = await loadIdentityAccounts();
@@ -239,6 +262,7 @@ export default async function adminMembers(request) {
     return json({ error: 'This request could not be accepted.' }, 403);
   }
   const body = await request.json().catch(() => ({}));
+  if (body?.action === 'send_verification_reminder') return sendVerificationReminder(user.id, body.member);
   const accounts = await loadIdentityAccounts();
 
   if (body.action === 'preview_reminders') {
