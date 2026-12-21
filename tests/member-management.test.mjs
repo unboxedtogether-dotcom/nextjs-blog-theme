@@ -535,6 +535,8 @@ describe('member management, reminders and referrals', () => {
       assert.equal(provider.requests.length, 1);
       assert.equal(provider.requests[0].body.to[0], account.email);
       assert.match(provider.requests[0].body.text, /Resend verification email/);
+      assert.match(provider.requests[0].body.text, /\/resend-verification\b/);
+      assert.match(provider.requests[0].body.html, /\/resend-verification"/);
       assert.match(provider.requests[0].body.text, /not a verification link/);
       assert.equal(await count("SELECT COUNT(*)::int AS n FROM questionnaire_admin_access_log WHERE member_user_id = $1 AND action = 'send_reminder'", [account.id]), 1);
 

@@ -76,7 +76,7 @@ const reminderFooter = (reason) => `You are receiving this because ${reason}. <a
 export const templateVersions = {
   interest_confirmation: 'v1', member_welcome: 'v1', welcome_reminder: 'v2', checkin_reminder: 'v2', baseline_reminder: 'v1', friend_referral: 'v3',
   food_network_admin_notice: 'v1', supplier_application_received: 'v1', challenge_reminder: 'v2',
-  verification_reminder: 'v1',
+  verification_reminder: 'v2',
 };
 
 function educationMessage({ title, amount, refunded, currency, reference, terms, test, immediate, cancellation }, refund = false) {
@@ -90,13 +90,13 @@ function educationMessage({ title, amount, refunded, currency, reference, terms,
 const templates = {
   verification_reminder: () => {
     const subject = 'Still need to verify your Unboxed Together email?';
-    const href = `${siteUrl()}/login`;
+    const href = `${siteUrl()}/resend-verification`;
     const lines = [
       'Your Unboxed Together account is waiting for email verification. If you still have the original email, open it and select “Verify my email”.',
-      'Need a new link? Open the Unboxed Together login page, enter the email and password you signed up with, then select “Resend verification email”. Check your spam or junk folder too.',
+      'Need a new link? Open the page below, enter the email and password you signed up with, then select “Resend verification email”. Check your spam or junk folder too.',
       'This reminder is not a verification link. If you have already verified your email or did not create an account, you can ignore it.',
     ];
-    return { subject, html: brandedEmail({ preheader: subject, heading: subject, paragraphs: lines.map(escapeHtml), button: { label: 'Open login page', href } }), text: `${lines.join('\n\n')}\n\nOpen login page: ${href}` };
+    return { subject, html: brandedEmail({ preheader: subject, heading: subject, paragraphs: lines.map(escapeHtml), button: { label: 'Request a new verification link', href } }), text: `${lines.join('\n\n')}\n\nRequest a new verification link: ${href}` };
   },
   education_purchase: (payload) => educationMessage(payload),
   education_refund: (payload) => educationMessage(payload,true),
