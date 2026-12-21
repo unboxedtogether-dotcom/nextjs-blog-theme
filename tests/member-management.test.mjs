@@ -29,11 +29,11 @@ function signInAs(member) {
     : undefined;
 }
 
-async function call(handler, member, method, path, body, headers = {}) {
+async function call(handler, member, method, path, body, headers = {}, context = {}) {
   signInAs(member);
   const init = { method, headers: { origin, 'content-type': 'application/json', ...headers } };
   if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
-  const response = await handler(new Request(`${origin}${path}`, init), { ip: '10.1.0.1' });
+  const response = await handler(new Request(`${origin}${path}`, init), { ip: '10.1.0.1', ...context });
   const text = await response.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = text; }
@@ -484,6 +484,8 @@ describe('member management, reminders and referrals', () => {
   test('admins can send one verification reminder to a pending account, and delivery rechecks eligibility', async () => {
     const context = process.env.CONTEXT;
     const account = { id: randomUUID(), email: 'pending@management.test' };
+    const invited = { id: randomUUID(), email: 'invited@management.test', invited_at: new Date().toISOString() };
+    const confirmed = { id: randomUUID(), email: 'confirmed@management.test', confirmed_at: new Date().toISOString() };
     await owner.query('INSERT INTO profiles (id, display_name) VALUES ($1, $2)', [account.id, 'Pending Member']);
     const api = '/api/admin/members';
     const body = { action: 'send_verification_reminder', member: account.id, email: 'not-the-account@management.test' };
@@ -492,6 +494,10 @@ describe('member management, reminders and referrals', () => {
     const providerFetch = globalThis.fetch;
     globalThis.fetch = async (url, init) => {
       if (url === `${identityUrl}/admin/users/${account.id}`) return Response.json(account);
+      if (String(url).startsWith(`${identityUrl}/admin/users?`)) {
+        const users = new URL(url).searchParams.get('page') === '1' ? [account, invited, confirmed] : [];
+        return Response.json({ users });
+      }
       if (String(url).startsWith(identityUrl)) return Response.json({}, { status: 404 });
       return providerFetch(url, init);
     };
@@ -500,18 +506,32 @@ describe('member management, reminders and referrals', () => {
     provider.respond = () => ({ status: 200, body: { id: 'msg_verification_reminder' } });
     try {
       process.env.CONTEXT = 'deploy-preview';
-      assert.equal((await call(fn.adminMembers, admin, 'POST', api, body)).status, 403);
-      process.env.CONTEXT = 'production';
-      assert.equal((await call(fn.adminMembers, alice, 'POST', api, body)).status, 403);
-      assert.equal((await call(fn.adminMembers, admin, 'POST', api, body, { origin: 'https://other.test' })).status, 403);
+      const production = { deploy: { context: 'production' } };
+      const send = (actor = admin, headers = {}, deployment = production) => call(fn.adminMembers, actor, 'POST', api, body, headers, deployment);
+      const list = await call(fn.adminMembers, admin, 'GET', `${api}?view=list`, undefined, {}, production);
+      assert.equal(list.status, 200, list.text);
+      assert.equal(list.body.live, true);
+      assert.equal(list.body.emailDelivery, true);
+      const members = new Map(list.body.members.map((member) => [member.id, member]));
+      assert.equal(members.get(account.id).verification_reminder_eligible, true);
+      assert.equal(members.get(invited.id).verification_reminder_eligible, false);
+      assert.equal(members.get(invited.id).identity_invite_pending, true);
+      assert.equal(members.get(confirmed.id).verification_reminder_eligible, false);
+      const detail = await call(fn.adminMembers, admin, 'GET', `${api}?member=${account.id}`, undefined, {}, production);
+      assert.equal(detail.status, 200, detail.text);
+      assert.equal(detail.body.member.verification_reminder_eligible, true);
+
+      assert.equal((await send(admin, {}, { deploy: { context: 'deploy-preview' } })).status, 403);
+      assert.equal((await send(alice)).status, 403);
+      assert.equal((await send(admin, { origin: 'https://other.test' })).status, 403);
       account.confirmed_at = new Date().toISOString();
-      assert.equal((await call(fn.adminMembers, admin, 'POST', api, body)).status, 422);
+      assert.equal((await send()).status, 422);
       delete account.confirmed_at;
 
-      const sent = await call(fn.adminMembers, admin, 'POST', api, body);
+      const sent = await send();
       assert.equal(sent.status, 200, sent.text);
       assert.equal(sent.body.status, 'sent');
-      assert.equal((await call(fn.adminMembers, admin, 'POST', api, body)).status, 409);
+      assert.equal((await send()).status, 409);
       assert.equal(provider.requests.length, 1);
       assert.equal(provider.requests[0].body.to[0], account.email);
       assert.match(provider.requests[0].body.text, /Resend verification email/);
@@ -520,7 +540,7 @@ describe('member management, reminders and referrals', () => {
 
       const pending = await email.queueEmail({ kind: 'verification_reminder', to: account.email, userId: account.id });
       account.confirmed_at = new Date().toISOString();
-      const delivery = await email.deliverQueuedEmails({ ids: [pending] });
+      const delivery = await email.deliverQueuedEmails({ ids: [pending], live: true });
       assert.equal(delivery.results[0].status, 'cancelled');
       assert.equal(provider.requests.length, 1);
     } finally {

@@ -19,8 +19,8 @@ const db = getDatabase();
 const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
 const json = (body, status = 200) => Response.json(body, { status, headers: noStore });
 
-async function sendVerificationReminder(adminId, memberId) {
-  if (!isLiveEnvironment()) return json({ error: 'Verification reminders are disabled outside the live site.' }, 403);
+async function sendVerificationReminder(adminId, memberId, live) {
+  if (!live) return json({ error: 'Verification reminders are disabled outside the live site.' }, 403);
   if (!emailDeliveryConfigured()) return json({ error: 'Reminder email delivery is not configured.' }, 503);
   if (typeof memberId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(memberId)) {
     return json({ error: 'Choose a valid member account.' }, 422);
@@ -38,7 +38,7 @@ async function sendVerificationReminder(adminId, memberId) {
   if (!emailId) return json({ error: 'A verification reminder has already been queued for this account today.' }, 409);
 
   await withMemberAccess(adminId, (query) => logAdminAccess(query, adminId, account.id, 'send_reminder', 'email', emailId, 'verification'), 'admin');
-  const delivery = await deliverQueuedEmails({ ids: [emailId] });
+  const delivery = await deliverQueuedEmails({ ids: [emailId], live });
   return json({ status: delivery.results[0]?.status || 'queued' });
 }
 
@@ -173,11 +173,11 @@ function imageType(bytes) {
 
 // Member management for allowlisted administrators. Every list, view and
 // reminder is checked on the server and written to the admin access log.
-export default async function adminMembers(request) {
+export default async function adminMembers(request, context) {
   const { user, response } = await requireAdmin();
   if (response) return response;
   const url = new URL(request.url);
-  const live = isLiveEnvironment();
+  const live = isLiveEnvironment(context);
 
   if (request.method === 'GET') {
     // A member's profile picture, for admins only. Each view is recorded.
@@ -212,7 +212,7 @@ export default async function adminMembers(request) {
       const referrals = await referralRows({ referrerId: memberId });
       const commerce = await memberCommerce(memberId, live);
       const { challengeEvents, ...commerceView } = commerce;
-      return json({ ...result, ...commerceView, live, referrals, timeline: memberTimeline(result, referrals, commerce), emailDelivery: emailDeliveryConfigured(), verificationReminderEligible: verificationReminderEligible(account) });
+      return json({ ...result, ...commerceView, live, referrals, timeline: memberTimeline(result, referrals, commerce), emailDelivery: emailDeliveryConfigured() });
     }
 
     const accounts = await loadIdentityAccounts();
@@ -222,6 +222,7 @@ export default async function adminMembers(request) {
     const action = view === 'referrals' ? 'list_referrals' : params.q ? 'search_members' : 'list_members';
     const members = await loadMembers(user.id, {
       accounts,
+      live,
       log: (query) => logAdminAccess(query, user.id, null, action, null, null, params.filter && params.filter !== 'all' ? `filter: ${params.filter}` : null),
     });
     const result = { members, extra: view === 'list' || view === 'ids' ? null : await communicationSummary(user.id) };
@@ -249,6 +250,8 @@ export default async function adminMembers(request) {
     }
     return json({
       summary,
+      live,
+      emailDelivery: emailDeliveryConfigured(),
       communications: result.extra,
       identity: { available: reconciliation.available, reconciled: reconciliation.created },
       ...filterMembers(result.members, params),
@@ -262,7 +265,7 @@ export default async function adminMembers(request) {
     return json({ error: 'This request could not be accepted.' }, 403);
   }
   const body = await request.json().catch(() => ({}));
-  if (body?.action === 'send_verification_reminder') return sendVerificationReminder(user.id, body.member);
+  if (body?.action === 'send_verification_reminder') return sendVerificationReminder(user.id, body.member, live);
   const accounts = await loadIdentityAccounts();
 
   if (body.action === 'preview_reminders') {

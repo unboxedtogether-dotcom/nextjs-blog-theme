@@ -5,7 +5,7 @@ import {
 } from '../../../utils/member-status.mjs';
 import { resolveMemberType } from '../../../utils/member-types.mjs';
 import { CHALLENGE_ID, effectiveStatus, ukToday } from '../../../utils/barcode-challenge/schedule.mjs';
-import { deliverQueuedEmails, emailDeliveryConfigured, queueEmail, suppressedAddresses } from './email.mjs';
+import { deliverQueuedEmails, emailDeliveryConfigured, queueEmail, suppressedAddresses, verificationReminderEligible } from './email.mjs';
 import { logAdminAccess, withMemberAccess } from './member-access.mjs';
 
 const db = getDatabase();
@@ -93,7 +93,7 @@ async function loadReferralCounts() {
   return new Map(rows.map((row) => [row.referrer_user_id, row]));
 }
 
-export const isLiveEnvironment = () => process.env.CONTEXT === 'production';
+export const isLiveEnvironment = (context) => (context?.deploy?.context || process.env.CONTEXT) === 'production';
 
 // Membership, payments, challenge and library facts per member, read as the
 // table owner (these tables are outside the member RLS role). Only the
@@ -221,7 +221,7 @@ export async function loadMembers(adminId, { accounts = null, memberId = null, n
     const email = emailOrNull(account?.email) || row.account_email || emailOrNull(welcomeEmail);
     // A profile made by signup confirmation or a signed-in visit proves the
     // email was verified (Identity only lets confirmed accounts log in).
-    const verifiedAt = (account ? account.confirmedAt : null) || row.email_verified_at || null;
+    const verifiedAt = (account ? account.confirmedAt : row.email_verified_at) || null;
     const emailVerified = Boolean(verifiedAt) || (!account && row.created_via === 'app');
     const schedule = checkinSchedule({
       progressConsent: row.progress_consent,
@@ -240,6 +240,8 @@ export async function loadMembers(adminId, { accounts = null, memberId = null, n
       email,
       email_verified: emailVerified,
       email_verified_at: verifiedAt,
+      verification_reminder_eligible: verificationReminderEligible(account),
+      identity_invite_pending: Boolean(account?.invitedAt && !account.confirmedAt),
       signed_up_at: signedUpAt,
       identity_missing: Boolean(accounts) && !account,
       welcome_status: welcomeStatus({ completedAt: row.welcome_completed_at, startedAt: row.welcome_started_at }),
