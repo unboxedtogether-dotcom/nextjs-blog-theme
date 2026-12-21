@@ -5,11 +5,11 @@ import { ConfirmDialog, StatusPill, formatDateTime, postJson, readJson } from '.
 
 const kindLabels = {
   welcome_reminder: 'Welcome form reminder', checkin_reminder: 'Weekly check-in reminder', baseline_reminder: 'Onboarding reminder',
-  member_welcome: 'Welcome email', friend_referral: 'Referral invitation', interest_confirmation: 'Interest confirmation', challenge_reminder: 'Barcode Challenge reminder',
+  member_welcome: 'Welcome email', friend_referral: 'Referral invitation', interest_confirmation: 'Interest confirmation', challenge_reminder: 'Barcode Challenge reminder', verification_reminder: 'Email verification reminder',
 };
 // Groups first, then each single status, all with the shared wording.
 const statusOptions = [['', 'Any status'], ...Object.entries(emailStatusGroupLabels), ...emailStatuses.map((status) => [`only_${status}`, `Only: ${emailStatusLabels[status]}`])];
-const kindOptions = [['', 'All emails'], ['reminders', 'All reminders'], ['checkin', 'Weekly check-in reminders'], ['welcome', 'Welcome form reminders'], ['baseline', 'Onboarding reminders'], ['challenge', 'Barcode Challenge reminders'], ['referrals', 'Referral invitations'], ['welcome_email', 'Welcome emails'], ['prospects', 'Interest confirmations']];
+const kindOptions = [['', 'All emails'], ['reminders', 'All reminders'], ['checkin', 'Weekly check-in reminders'], ['welcome', 'Welcome form reminders'], ['baseline', 'Onboarding reminders'], ['verification', 'Email verification reminders'], ['challenge', 'Barcode Challenge reminders'], ['referrals', 'Referral invitations'], ['welcome_email', 'Welcome emails'], ['prospects', 'Interest confirmations']];
 const dayOptions = [['', 'Any time'], ['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']];
 
 function History({ id }) {

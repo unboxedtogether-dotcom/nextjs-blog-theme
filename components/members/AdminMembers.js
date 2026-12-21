@@ -62,7 +62,7 @@ const subscriptionLabels = { none: 'No subscription', active: 'Active', cancelli
 const subscriptionTone = { none: 'grey', active: 'green', cancelling: 'amber', problem: 'red', ended: 'grey' };
 const sortOptions = [['joined_desc', 'Newest first'], ['joined_asc', 'Oldest first'], ['activity_desc', 'Recent activity'], ['last_checkin_desc', 'Latest check-in'], ['next_due_asc', 'Next due date'], ['name_asc', 'Name A–Z']];
 const welcomeLabels = { completed: 'Completed', in_progress: 'In progress', not_started: 'Not started' };
-const kindLabels = { welcome_reminder: 'Welcome reminder', checkin_reminder: 'Check-in reminder', baseline_reminder: 'Onboarding reminder', member_welcome: 'Welcome email' };
+const kindLabels = { welcome_reminder: 'Welcome reminder', checkin_reminder: 'Check-in reminder', baseline_reminder: 'Onboarding reminder', member_welcome: 'Welcome email', verification_reminder: 'Email verification reminder' };
 
 export function WelcomeCell({ member }) {
   return (

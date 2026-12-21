@@ -104,7 +104,7 @@ function CheckInbox({ email, password, name, marketing, referral, returnTo, onCh
         window.location.assign(returnTo || (hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/onboarding'));
         return;
       }
-      setResend({ loading: false, error: '', success: 'If your account still needs confirming, a new link is on its way. Only one email can be sent every 15 minutes, so please also check for the earlier one.' });
+      setResend({ loading: false, error: '', success: 'Request received. A new confirmation email may not be sent if you’ve reached the resend limit. Check your inbox and spam or junk folder for an earlier link.' });
     } catch (error) {
       if (isAlreadyRegisteredError(error)) {
         setResend({ loading: false, error: '', success: 'Your email is already confirmed. You can log in now.' });
