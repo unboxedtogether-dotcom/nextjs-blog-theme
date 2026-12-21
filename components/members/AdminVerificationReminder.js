@@ -43,7 +43,7 @@ export default function AdminVerificationReminder({ member, live, emailDelivery,
       {unavailable && <small>{unavailable}</small>}
       <SaveStatus status={status} />
       {confirm && <ConfirmDialog title="Send verification reminder?" confirmLabel="Send reminder" busy={busy} onConfirm={send} onCancel={() => setConfirm(false)}>
-        <p>Send instructions to <strong className="admin-wrap">{member.email}</strong> for requesting a fresh verification link from the login page. This reminder does not contain a verification link.</p>
+        <p>Send instructions to <strong className="admin-wrap">{member.email}</strong> for requesting a fresh verification link. This reminder does not contain a verification link.</p>
       </ConfirmDialog>}
     </div>
   );
