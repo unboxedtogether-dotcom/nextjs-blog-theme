@@ -6,6 +6,13 @@ import GuideActions from './GuideActions';
 import { challengeLoginHref, challengeSignupHref, rememberChallengeIntent } from '../../utils/barcode-challenge/intent';
 import { CAMPAIGN } from '../../utils/barcode-challenge/campaign.mjs';
 
+import { track } from '../../utils/analytics.mjs';
+
+function beginSignup() {
+  rememberChallengeIntent();
+  track('barcode_signup_click');
+}
+
 const JOIN_LABEL = 'Join the free challenge & download your guide';
 
 // The primary call to action for every state: guest, signed-in member who
@@ -18,9 +25,10 @@ export function JoinButton({ className = 'ut-btn ut-btn--primary bc-btn-amber', 
 
   if (enrolled) return <a className={className} href="#join">✓ You’re registered — download your guide</a>;
   if (!user) {
-    return <Link className={className} href={challengeSignupHref} onClick={rememberChallengeIntent}>{label}</Link>;
+    return <Link className={className} href={challengeSignupHref} onClick={beginSignup}>{label}</Link>;
   }
   const join = async () => {
+    track('barcode_signup_click');
     setBusy(true);
     try {
       await act('enrol');
@@ -46,6 +54,7 @@ export default function JoinPanel() {
   }, [intent, authLoading]);
 
   const join = async () => {
+    track('barcode_signup_click');
     setStatus({ busy: true, error: '' });
     try {
       await act('enrol');
@@ -69,7 +78,7 @@ export default function JoinPanel() {
           <li>Start with everyone on {CAMPAIGN.launchLabel}, or pick your own date in My Barcode.</li>
         </ol>
         <div className="button-row">
-          <Link className="ut-btn ut-btn--primary bc-btn-amber" href={challengeSignupHref} onClick={rememberChallengeIntent}>{JOIN_LABEL}</Link>
+          <Link className="ut-btn ut-btn--primary bc-btn-amber" href={challengeSignupHref} onClick={beginSignup}>{JOIN_LABEL}</Link>
           <Link className="ut-btn ut-btn--secondary" href={challengeLoginHref} onClick={rememberChallengeIntent}>Already a member? Sign in</Link>
         </div>
         <p className="bc-small">No purchase, health questionnaire or marketing consent is needed to download the guide.</p>

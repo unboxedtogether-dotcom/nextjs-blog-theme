@@ -65,7 +65,7 @@ export async function checkout(user, slug, origin, assetReady, consent, context)
       await reconcile(context,order.id,session.id);
       return { error:'The previous checkout expired. Select Buy Now to try again.',status:409 };
     }
-    if (session.status !== 'open') return { pending:true };
+    if (session.status !== 'open') return { pending:true, order:order.id };
   } else {
     if (Date.now()-new Date(order.created_at).getTime() > 23*60*60*1000) return { error:'This checkout needs a review. Please contact support.',status:409 };
     await verifyPrice(stripe,order.stripe_product,order.stripe_price,order.amount,order.currency,live);
@@ -83,7 +83,7 @@ export async function checkout(user, slug, origin, assetReady, consent, context)
     }
     await query(`UPDATE education_orders SET checkout_session=$2,updated_at=now() WHERE id=$1 AND (checkout_session IS NULL OR checkout_session=$2)`,[order.id,session.id]);
   }
-  return session.url ? { url:session.url } : { pending:true };
+  return session.url ? { url:session.url, order:order.id } : { pending:true, order:order.id };
 }
 
 async function enqueue(execute, order, kind, email) {

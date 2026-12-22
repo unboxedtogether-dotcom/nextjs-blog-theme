@@ -1,3 +1,4 @@
+import { track } from '../utils/analytics.mjs';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -44,6 +45,8 @@ export default function Signup() {
       rememberAccount();
       if (returnTo) rememberReturnPath(returnTo);
       if (created.emailVerified) {
+        track('sign_up');
+        track('membership_started');
         window.location.assign(educationReturn || (hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/onboarding'));
         return;
       }

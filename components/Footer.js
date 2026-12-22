@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { siteConfig } from '../utils/site-config';
 import BrandLogo from './BrandLogo';
 import { useAuth } from './auth/AuthProvider';
+import { CookiePreferences } from './Analytics';
 import SocialLinks from './SocialLinks';
 
 const quickLinks = [
@@ -68,7 +69,7 @@ export default function Footer() {
         <div className="footer-bottom">
           <p>&copy; {new Date().getFullYear()} {siteConfig.companyName}. All rights reserved.</p>
           <p className="footer-disclaimer">{siteConfig.disclaimer}</p>
-          <div className="footer-legal"><Link href="/privacy">Privacy Notice</Link><Link href="/terms">Terms and Conditions</Link></div>
+          <div className="footer-legal"><Link href="/privacy">Privacy Notice</Link><Link href="/terms">Terms and Conditions</Link><CookiePreferences /></div>
         </div>
       </div>
     </footer>

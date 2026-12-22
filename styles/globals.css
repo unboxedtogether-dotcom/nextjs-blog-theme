@@ -3485,3 +3485,31 @@ body.admin-drawer-open { overflow: hidden; }
 /* Visually hidden labels inside a scrolling table are absolutely positioned;
    anchoring them to the scroll container keeps them from widening the page. */
 .admin-table-wrap, .admin-content .profile-panel { position: relative; }
+
+.analytics-consent {
+  position: fixed;
+  z-index: 1000;
+  inset: auto 1rem 1rem auto;
+  width: min(34rem, calc(100% - 2rem));
+  padding: 1.25rem;
+  border: 1px solid #1843f4;
+  border-radius: 1rem;
+  background: #fff;
+  color: #131e32;
+  box-shadow: 0 12px 40px #131e3230;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.analytics-consent h2 { margin: 0 0 .4rem; font-size: 1.25rem; font-weight: 700; }
+.analytics-consent p { margin: 0 0 .75rem; }
+.analytics-consent__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.analytics-preferences { font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.analytics-frame {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}

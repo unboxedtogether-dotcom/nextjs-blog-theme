@@ -1,3 +1,4 @@
+import { track } from '../utils/analytics.mjs';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -31,6 +32,7 @@ export default function Login() {
     setStatus({ busy: true, error: '' });
     try {
       await login(form.email.trim(), form.password);
+      track('login');
       window.location.assign(destination);
     } catch (error) {
       setStatus({ busy: false, error: friendlyAuthError(error) });

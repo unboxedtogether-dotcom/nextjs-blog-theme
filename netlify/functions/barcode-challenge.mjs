@@ -23,7 +23,7 @@ export default async function barcodeChallenge(request) {
   const body = await request.json().catch(() => ({}));
 
   try {
-    const state = await withMemberAccess(user.id, async (query) => {
+    const result = await withMemberAccess(user.id, async (query) => {
       const actions = {
         enrol: () => enrol(query, user.id, body.source),
         start_date: () => setStartDate(query, user.id, body.startDate),
@@ -43,10 +43,14 @@ export default async function barcodeChallenge(request) {
       };
       const run = actions[body.action];
       if (!run) throw new ChallengeError(422, 'Unknown action.');
-      await run();
-      return loadChallengeState(query, user.id);
+      const transition = await run();
+      const state = await loadChallengeState(query, user.id);
+      const milestone = body.action === 'enrol' && transition?.created ? 'registered'
+        : body.action === 'start_date' && transition?.started ? 'started'
+        : body.action === 'complete' && transition?.completed ? 'completed' : undefined;
+      return { state, milestone };
     });
-    return Response.json({ ok: true, state }, { headers: noStore });
+    return Response.json({ ok: true, ...result }, { headers: noStore });
   } catch (error) {
     if (error instanceof ChallengeError) return Response.json({ error: error.message }, { status: error.status, headers: noStore });
     if (error.code === '23505') return Response.json({ error: 'You have already joined the challenge.' }, { status: 409, headers: noStore });

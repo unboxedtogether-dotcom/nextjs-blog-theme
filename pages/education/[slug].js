@@ -1,4 +1,4 @@
-import { useEffect,useState } from 'react';
+import { useEffect,useRef,useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
@@ -8,11 +8,14 @@ import SEO from '../../components/SEO';
 import { Cover,educationRequest,freeGuide,priceLabel,useEducation } from '../../components/education/Publications';
 import { joinHref,loginHref } from '../../utils/membership-prompt';
 
+import { rememberCheckout, trackItem } from '../../utils/analytics.mjs';
+
 export default function Publication() {
   const router=useRouter();
   const {user,loading}=useAuth();
   const slug=typeof router.query.slug==='string'?router.query.slug:'';
   const path=`/education/${slug}`;
+  const lastViewed = useRef(null);
   const [checked,setChecked]=useState(false);
   const [immediate,setImmediate]=useState(false);
   const [cancellation,setCancellation]=useState(false);
@@ -34,11 +37,24 @@ export default function Publication() {
   useEffect(() => {
     if (processing && owned) router.replace(product.online?`/members/reader/${slug}`:'/members/library');
   },[processing,owned,product,router,slug]);
+  useEffect(() => {
+    const view = () => {
+      if (!product || product.preview_only || lastViewed.current === slug) return;
+      if (trackItem('view_item', product)) lastViewed.current = slug;
+    };
+    view();
+    window.addEventListener('ut-analytics-preference', view);
+    return () => window.removeEventListener('ut-analytics-preference', view);
+  }, [product, slug]);
   const acquire=async () => {
     setBusy(true); setNotice('');
     try {
       const free=product.price_type==='free';
       const result=await educationRequest(free?`/api/education/claim/${slug}`:'/api/education-payments/checkout',free?{}:{slug,accept:checked,immediate,cancellation});
+      if (!free && result.order) {
+        rememberCheckout(result.order);
+        if (result.url) trackItem('begin_checkout', product, 'checkout:' + result.order);
+      }
       if (result.url) window.location.assign(result.url);
       else if (result.pending) router.replace(`${path}?payment=processing`);
       else router.push('/members/library');

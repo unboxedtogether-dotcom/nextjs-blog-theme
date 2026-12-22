@@ -6,7 +6,7 @@ import { ensureSandboxCatalogue } from './_shared/sandbox-catalogue.mjs';
 
 const images = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 const assetType = (key) => Object.keys(images).find((type) => key.endsWith(`.${images[type]}`));
-const orderProjection = `o.id,o.state,o.receipt_url,o.created_at,o.paid_at,o.refunded,i.title,i.amount,i.currency,i.product`;
+const orderProjection = `o.id,o.state,o.livemode,o.receipt_url,o.created_at,o.paid_at,o.refunded,i.title,i.amount,i.currency,i.product`;
 const libraryProjection = `p.slug,p.title,p.author,p.summary,p.online,p.downloadable,p.printable,p.format,p.cover_key IS NOT NULL AS has_cover,c.name AS category_name`;
 
 async function cardOwnership(user, cards) {

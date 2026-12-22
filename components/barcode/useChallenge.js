@@ -3,6 +3,14 @@ import { refreshSession } from '@netlify/identity';
 import { useAuth } from '../auth/AuthProvider';
 import { clearChallengeIntent } from '../../utils/barcode-challenge/intent';
 
+import { track } from '../../utils/analytics.mjs';
+
+const milestoneEvents = {
+  registered: 'barcode_registration_complete',
+  started: 'barcode_challenge_started',
+  completed: 'barcode_challenge_completed',
+};
+
 const ChallengeContext = createContext(null);
 
 async function call(method, body) {
@@ -32,6 +40,7 @@ export function ChallengeProvider({ children }) {
 
   const act = useCallback(async (action, body = {}) => {
     const result = await call('POST', { action, ...body });
+    track(milestoneEvents[result.milestone]);
     setState({ forUser: userId, data: result.state, error: '' });
     if (action === 'enrol') clearChallengeIntent();
     // Keeps the site-wide registration status (banner, menus) in step.

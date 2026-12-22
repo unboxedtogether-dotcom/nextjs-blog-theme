@@ -106,8 +106,8 @@ export async function subscribe(stripe, user, slug, origin, context) {
   if (row.member) return { member: true };
   if (row.checkout_session) {
     const existing = await stripe.checkout.sessions.retrieve(row.checkout_session);
-    if (existing.status === 'open' && existing.url) return { url: existing.url };
-    if (existing.status === 'complete') return { pending: true };
+    if (existing.status === 'open' && existing.url) return { url: existing.url, subscription: row.id };
+    if (existing.status === 'complete') return { pending: true, subscription: row.id };
     await query(`UPDATE membership_subscriptions SET status='expired',updated_at=now() WHERE id=$1 AND status='pending'`, [row.id]);
     return { error: 'The previous checkout expired. Select Join again to start a new one.', status: 409 };
   }
@@ -125,7 +125,7 @@ export async function subscribe(stripe, user, slug, origin, context) {
     throw error;
   });
   await query('UPDATE membership_subscriptions SET checkout_session=$2,stripe_customer=$3,updated_at=now() WHERE id=$1 AND checkout_session IS NULL', [row.id, session.id, customer]);
-  return session.url ? { url: session.url } : { pending: true };
+  return session.url ? { url: session.url, subscription: row.id } : { pending: true, subscription: row.id };
 }
 
 // Reads the subscription from Stripe and stores its current state. Running it

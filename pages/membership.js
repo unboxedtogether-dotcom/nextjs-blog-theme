@@ -7,6 +7,8 @@ import SEO from '../components/SEO';
 import { educationRequest, priceLabel, useEducation } from '../components/education/Publications';
 import { joinHref, loginHref } from '../utils/membership-prompt';
 
+import { rememberSubscription, trackItem } from '../utils/analytics.mjs';
+
 const intervalLabel = (interval) => (interval === 'year' ? 'year' : 'month');
 
 export default function Membership() {
@@ -22,7 +24,12 @@ export default function Membership() {
     setBusy(plan); setNotice('');
     try {
       const result = await educationRequest('/api/membership/subscribe', { plan, accept: accepted[plan] === true });
-      if (result.url) window.location.assign(result.url);
+      rememberSubscription(result.subscription);
+      if (result.url) {
+        const selected = data.plans.find((item) => item.slug === plan);
+        if (selected) trackItem('begin_checkout', selected, 'subscription:' + result.subscription, 'membership');
+        window.location.assign(result.url);
+      }
       else router.push('/members/profile#membership');
     } catch (failure) { setNotice(failure.message); } finally { setBusy(''); }
   };
