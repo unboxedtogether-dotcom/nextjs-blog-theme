@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { NetlifyDB } from '@netlify/database-dev';
+import { TestDatabase } from './support/database.mjs';
 import { planIngredientImport } from '../netlify/functions/_shared/ingredient-library.mjs';
 
 const origin = 'https://food.test';
@@ -48,7 +48,7 @@ describe('food database', () => {
   const one = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 
   before(async () => {
-    localDb = new NetlifyDB({ logger: () => {} });
+    localDb = new TestDatabase();
     const url = await localDb.start();
     await localDb.applyMigrations(fileURLToPath(new URL('../netlify/database/migrations', import.meta.url)));
     process.env.NETLIFY_DB_URL = url;
@@ -69,7 +69,7 @@ describe('food database', () => {
   after(async () => {
     signInAs(null);
     await owner?.end().catch(() => {});
-    await localDb?.stop?.().catch(() => {});
+    await localDb?.stop();
   });
 
   const additiveFingerprint = async (table) => (await one(`SELECT COUNT(*)::int AS n, md5(string_agg((to_jsonb(t) - 'created_at' - 'updated_at')::text, '|' ORDER BY ual_id)) AS hash, md5(string_agg(t::text, '|' ORDER BY ual_id)) AS full_row FROM ${table} t`));

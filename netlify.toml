@@ -40,6 +40,21 @@
   to = "/additives?type=ingredients"
   status = 301
 
+# Unboxed Together has no MCP servers, agents or skills to list, so it publishes
+# no Agentic Resource Discovery manifest. Answering from a static file keeps that
+# "not found" fast; as an uncached page render it could time out for crawlers.
+[[redirects]]
+  from = "/.well-known/ard.json"
+  to = "/no-agent-manifest.txt"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/.well-known/ai-catalog.json"
+  to = "/no-agent-manifest.txt"
+  status = 404
+  force = true
+
 # The full Barcode Challenge guide is only served by this function to signed-in
 # participants. Its artwork lives outside /public so it has no public URL.
 [functions.barcode-guide]
@@ -85,6 +100,18 @@ included_files = [
 
 [[headers]]
   for = "/api/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+# Plain-language summary for AI assistants (https://llmstxt.org).
+[[headers]]
+  for = "/llms.txt"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+    Cache-Control = "public, max-age=3600, must-revalidate"
+
+[[headers]]
+  for = "/no-agent-manifest.txt"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
 

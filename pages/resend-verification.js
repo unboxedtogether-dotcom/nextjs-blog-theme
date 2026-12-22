@@ -4,7 +4,7 @@ import { login, signup } from '@netlify/identity';
 import AuthShell from '../components/auth/AuthShell';
 import FormMessage from '../components/auth/FormMessage';
 import SEO from '../components/SEO';
-import { friendlyAuthError, isAlreadyRegisteredError, isUnconfirmedError } from '../utils/auth-errors';
+import { friendlyAuthError, isBadLoginError, isAlreadyRegisteredError, isUnconfirmedError } from '../utils/auth-errors';
 
 export default function ResendVerification() {
   const [form, setForm] = useState({ email: '', password: '' });
@@ -31,7 +31,7 @@ export default function ResendVerification() {
       if (isAlreadyRegisteredError(error)) {
         setStatus({ busy: false, error: '', success: 'Your email is already confirmed. Please log in.' });
       } else {
-        setStatus({ busy: false, error: friendlyAuthError(error), success: '' });
+        setStatus({ busy: false, error: friendlyAuthError(error), success: '', badLogin: isBadLoginError(error) });
       }
     }
   };
@@ -42,6 +42,7 @@ export default function ResendVerification() {
       <AuthShell eyebrow="Account help" title="Verify your email" intro="Enter the email and password you signed up with to request a new verification link." footer={<p><Link href="/login">Return to log in</Link></p>}>
         <form className="auth-form" onSubmit={submit}>
           <FormMessage error={status.error} success={status.success} />
+          {status.badLogin && <p className="field-help"><Link href="/forgot-password">Reset your password</Link></p>}
           <label htmlFor="email">Email address</label>
           <input id="email" type="email" required autoComplete="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />
           <label htmlFor="password">Password</label>

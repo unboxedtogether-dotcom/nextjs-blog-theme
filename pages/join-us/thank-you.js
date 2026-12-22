@@ -5,7 +5,7 @@ import { useRouter } from 'next/router';
 import Layout from '../../components/Layout';
 import SEO from '../../components/SEO';
 import { BrandImage } from '../../components/BrandLogo';
-import { useAuth } from '../../components/auth/AuthProvider';
+import { useAuth } from '../../components/auth/auth-context';
 import { joinResultKey } from '../../utils/prospect-questionnaire.mjs';
 
 const subscribe = () => () => {};

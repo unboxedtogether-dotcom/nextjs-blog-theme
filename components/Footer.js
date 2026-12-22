@@ -1,8 +1,9 @@
+import { useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { siteConfig } from '../utils/site-config';
 import BrandLogo from './BrandLogo';
-import { useAuth } from './auth/AuthProvider';
-import { CookiePreferences } from './Analytics';
+import { useAuth } from './auth/auth-context';
+import CookiePreferences from './CookiePreferences';
 import SocialLinks from './SocialLinks';
 
 const quickLinks = [
@@ -30,7 +31,14 @@ const memberLinks = [
   ['/members/profile', 'Account settings'],
 ];
 
+// Pages are built once, so the first render repeats the build year and the
+// browser then corrects it. Otherwise every page would mismatch from 1 January.
+const noSubscription = () => () => {};
+const currentYear = () => String(new Date().getFullYear());
+const buildYear = () => process.env.NEXT_PUBLIC_BUILD_YEAR;
+
 export default function Footer() {
+  const year = useSyncExternalStore(noSubscription, currentYear, buildYear);
   const { user, loading } = useAuth();
   const accountLinks = !loading && user ? memberLinks : guestLinks;
   return (
@@ -67,7 +75,7 @@ export default function Footer() {
         </div>
 
         <div className="footer-bottom">
-          <p>&copy; {new Date().getFullYear()} {siteConfig.companyName}. All rights reserved.</p>
+          <p>&copy; {year} {siteConfig.companyName}. All rights reserved.</p>
           <p className="footer-disclaimer">{siteConfig.disclaimer}</p>
           <div className="footer-legal"><Link href="/privacy">Privacy Notice</Link><Link href="/terms">Terms and Conditions</Link><CookiePreferences /></div>
         </div>

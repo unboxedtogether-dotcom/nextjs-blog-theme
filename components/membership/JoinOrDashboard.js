@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useAuth } from '../auth/AuthProvider';
+import { useAuth } from '../auth/auth-context';
 import { joinHref } from '../../utils/membership-prompt';
 
 // "Join for free" for guests, the dashboard for members. While the login state

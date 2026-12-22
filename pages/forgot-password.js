@@ -4,7 +4,7 @@ import { requestPasswordRecovery } from '@netlify/identity';
 import AuthShell from '../components/auth/AuthShell';
 import FormMessage from '../components/auth/FormMessage';
 import SEO from '../components/SEO';
-import { friendlyAuthError } from '../utils/auth-errors';
+import { friendlyAuthError, isUnknownAccountError } from '../utils/auth-errors';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -13,8 +13,9 @@ export default function ForgotPassword() {
     event.preventDefault();
     setStatus({ loading: true, error: '', success: '' });
     try {
-      await requestPasswordRecovery(email.trim());
-      setStatus({ loading: false, error: '', success: 'If an account exists for that email, a secure reset link is on its way.' });
+      // The reply is the same when there is no account, so it cannot reveal who is a member.
+      await requestPasswordRecovery(email.trim()).catch((error) => { if (!isUnknownAccountError(error)) throw error; });
+      setStatus({ loading: false, error: '', success: 'If an account exists for that email, a secure reset link is on its way. If it does not arrive within a few minutes, check your spam or junk folder.' });
     } catch (error) {
       setStatus({ loading: false, error: friendlyAuthError(error), success: '' });
     }

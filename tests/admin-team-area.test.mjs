@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { NetlifyDB } from '@netlify/database-dev';
+import { TestDatabase } from './support/database.mjs';
 import { toMinorUnits, toPounds, formatMoney } from '../utils/money.mjs';
 import { periodRange } from '../utils/admin-reporting.mjs';
 import { emailStatuses, emailStatusLabels, emailStatusGroups, emailStatusSummary, optionalProgress, referralMilestoneCounts } from '../utils/member-status.mjs';
@@ -103,7 +103,7 @@ describe('team area endpoints', () => {
   before(async () => {
     delete process.env.RESEND_API_KEY;
     process.env.RESEND_WEBHOOK_SECRET = 'whsec_team_area_test_value_never_shown';
-    localDb = new NetlifyDB({ logger: () => {} });
+    localDb = new TestDatabase();
     const url = await localDb.start();
     await localDb.applyMigrations(fileURLToPath(new URL('../netlify/database/migrations', import.meta.url)));
     process.env.NETLIFY_DB_URL = url;

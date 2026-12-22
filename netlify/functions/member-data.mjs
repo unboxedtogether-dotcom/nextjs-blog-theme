@@ -97,14 +97,16 @@ export default async function memberData(request) {
         (await query("SELECT status, start_date::text AS start_date FROM challenge_participants WHERE user_id = $1 AND challenge_id = 'barcode-30'", [user.id]))[0],
       ]);
       const challengeStatus = challenge && challenge.status !== 'withdrawn' ? { status: challenge.status, startDate: challenge.start_date || null } : null;
-      return Response.json({ displayName: profile?.display_name || '', avatarUpdatedAt: profile?.avatar_updated_at || null, isAdmin: (user.roles || []).includes('admin'), challenge: challengeStatus }, { headers: { 'Cache-Control': 'no-store' } });
+      // Shown only to people the admin endpoints would accept, not to everyone with the role.
+      const isAdmin = Boolean(await authoriseAdmin(user));
+      return Response.json({ displayName: profile?.display_name || '', avatarUpdatedAt: profile?.avatar_updated_at || null, isAdmin, challenge: challengeStatus }, { headers: { 'Cache-Control': 'no-store' } });
     }
     // Credits a referral the Identity events could not (for example a missed event).
     await attributeRegistration(user).catch((error) => console.error('Referral not attributed', error.message));
     const result = await withMemberAccess(user.id, (query) => loadMember(query, user));
     const adminRole = await authoriseAdmin(user);
     const memberType = resolveMemberType({ membershipTier: result.profile?.membership_tier, isModerator: result.profile?.is_moderator, adminRole });
-    return Response.json({ ...result, memberType, isAdmin: (user.roles || []).includes('admin') }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ ...result, memberType, isAdmin: Boolean(adminRole) }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
   if (request.method !== 'PUT') return Response.json({ error: 'Method not allowed.' }, { status: 405 });

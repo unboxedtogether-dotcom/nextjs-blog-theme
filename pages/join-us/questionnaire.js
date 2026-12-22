@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import SEO from '../../components/SEO';
 import BrandLogo from '../../components/BrandLogo';
-import { useAuth } from '../../components/auth/AuthProvider';
+import { useAuth } from '../../components/auth/auth-context';
 import {
   consentTexts, emptyProspectAnswers, hasSensitiveChallenge, joinResultKey, joinSourceKey, prospectQuestions, questionError, sensitiveConsentText, toggleOption,
 } from '../../utils/prospect-questionnaire.mjs';

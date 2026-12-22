@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Layout from '../../components/Layout';
 import SEO from '../../components/SEO';
-import { useAuth } from '../../components/auth/AuthProvider';
+import { useAuth } from '../../components/auth/auth-context';
 import { supplierCategories } from '../../utils/food-network.mjs';
 
 const empty = { businessName: '', location: '', categories: [], contact: '', reason: '', comments: '' };

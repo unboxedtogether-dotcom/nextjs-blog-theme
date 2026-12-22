@@ -20,7 +20,7 @@ const eventNames = new Set([
   'view_item', 'begin_checkout', 'purchase', 'refund',
 ]);
 const campaignFields = {
-  utm_source: ['facebook', 'instagram', 'tiktok', 'linkedin', 'youtube', 'google', 'bing', 'email', 'newsletter', 'metricool', 'referral', 'meta'],
+  utm_source: ['facebook', 'instagram', 'tiktok', 'linkedin', 'threads', 'youtube', 'google', 'bing', 'email', 'newsletter', 'metricool', 'referral', 'meta'],
   utm_medium: ['social', 'organic', 'organic_social', 'paid_social', 'paid', 'cpc', 'ppc', 'email', 'referral', 'display', 'video'],
   utm_campaign: ['barcode_challenge', 'barcode_challenge_2027', 'january_2027', 'unboxed_library', 'membership'],
   utm_id: ['barcode_2027', 'library', 'membership'],

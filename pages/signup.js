@@ -6,7 +6,7 @@ import { signup } from '@netlify/identity';
 import AuthShell from '../components/auth/AuthShell';
 import FormMessage from '../components/auth/FormMessage';
 import SEO from '../components/SEO';
-import { useAuth } from '../components/auth/AuthProvider';
+import { useAuth } from '../components/auth/auth-context';
 import { educationReturnPath, friendlyAuthError, isAlreadyRegisteredError, safeReturnPath } from '../utils/auth-errors';
 import { rememberAccount } from '../utils/member-cookie';
 import { loginHref, rememberReturnPath } from '../utils/membership-prompt';

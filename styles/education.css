@@ -60,6 +60,15 @@
 .edu-progress progress { width: 100%; accent-color: var(--edu-blue); }
 .edu-preline { white-space: pre-line; }
 .edu-promo { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .45rem 1.1rem; padding: .65rem 1rem; border-bottom: 1px solid #e2c87d; background: #fff1cb; color: #272b43; }
+/* Keeps the footer below the fold while a list is loading. */
+.edu-loading { min-height: 60vh; }
+/* Holds the promotion's place while it is looked up, unless the campaign strip has the slot. */
+.edu-promo-space { min-height: 11.3rem; }
+@media(min-width: 421px) { .edu-promo-space { min-height: 9.55rem; } }
+@media(min-width: 800px) { .edu-promo-space { min-height: 7.8rem; } }
+@media(min-width: 1060px) { .edu-promo-space { min-height: 4.8rem; } }
+html[data-promo='none'] .edu-promo-space, html[data-campaign='upcoming'] .is-pending-banner ~ .edu-promo-space, html[data-campaign='live'] .is-pending-banner ~ .edu-promo-space { display: none; }
+html[data-promo='small'] .edu-promo-space { min-height: 2.75rem; }
 .edu-promo p { margin: 0; }
 .edu-promo a { font-weight: 850; text-decoration: underline; }
 .edu-promo button, .edu-reader button, .edu-admin button:not(.edu-button) { background: white; border: 1px solid #aab8d1; padding: .35rem .65rem; border-radius: .4rem; color: #142044; cursor: pointer; }

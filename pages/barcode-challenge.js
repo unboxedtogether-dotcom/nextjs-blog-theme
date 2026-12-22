@@ -84,6 +84,8 @@ function LaunchDate() {
       <p className="bc-launch__kicker">{phase === 'live' ? 'Happening now' : 'January 2027 · register in advance'}</p>
       <p className="bc-launch__date"><time dateTime={CAMPAIGN.launchDate}>{CAMPAIGN.launchLabel}</time></p>
       <p className="bc-launch__detail">{phase === 'live' ? `The shared 30 days run until ${campaignEndLabel}. You can still join and start today.` : `${CAMPAIGN.timeNote} Register now so your guide and member area are ready on day one. Prefer another date? You can choose your own start.`}</p>
+      {/* The first-paint script supplies the countdown until React knows the date. */}
+      {!now && <p className="bc-launch__count is-pending-count" />}
       {now && <p className="bc-launch__count">{registered ? (phase === 'live' ? '✓ You’re taking part' : `✓ You’re registered · ${countdownLabel(now)}`) : countdownLabel(now)}</p>}
     </div>
   );

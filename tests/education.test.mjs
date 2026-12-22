@@ -2,7 +2,7 @@ import { after,before,test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { NetlifyDB } from '@netlify/database-dev';
+import { TestDatabase } from './support/database.mjs';
 import { PDFDocument } from 'pdf-lib';
 import { openPublication,renderPublicationPage } from '../netlify/functions/_shared/publication-render.mjs';
 
@@ -23,7 +23,7 @@ function call(handler,user,path,body,requestOrigin=origin,context) {
 
 before(async () => {
   delete process.env.RESEND_API_KEY;
-  database=new NetlifyDB({logger:() => {}});
+  database=new TestDatabase();
   const url=await database.start();
   await database.applyMigrations(fileURLToPath(new URL('../netlify/database/migrations',import.meta.url)));
   process.env.NETLIFY_DB_URL=url;

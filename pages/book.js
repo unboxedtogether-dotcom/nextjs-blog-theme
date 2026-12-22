@@ -7,7 +7,7 @@ import SEO from '../components/SEO';
 import ReviewCard from '../components/book/ReviewCard';
 import ReviewForm from '../components/book/ReviewForm';
 import { siteConfig } from '../utils/site-config';
-import { useAuth } from '../components/auth/AuthProvider';
+import { useAuth } from '../components/auth/auth-context';
 
 const { bookLinks } = siteConfig;
 const pageUrl = `https://${siteConfig.domain}/book`;

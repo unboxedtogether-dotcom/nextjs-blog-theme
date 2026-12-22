@@ -2,7 +2,7 @@ import { useEffect,useRef,useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
-import { useAuth } from '../../components/auth/AuthProvider';
+import { useAuth } from '../../components/auth/auth-context';
 import Layout from '../../components/Layout';
 import SEO from '../../components/SEO';
 import { Cover,educationRequest,freeGuide,priceLabel,useEducation } from '../../components/education/Publications';
@@ -62,7 +62,7 @@ export default function Publication() {
   };
   return <Layout><SEO title={`${product?.title || 'Publication'} | Unboxed Together`} description={product?.summary || 'Guides and resources from the Unboxed Together Library.'} path={path} />
     <div className="edu-shell edu-content"><Link className="edu-text-link" href="/education">← Back to the Library</Link>
-      {error?<p role="alert">{error}</p>:!data?<p role="status">Loading publication…</p>:!product?<div className="edu-empty"><h1>This publication isn’t available.</h1><p>Visit the catalogue to see current resources.</p></div>:
+      {error?<p role="alert">{error}</p>:!data?<p role="status" className="edu-loading">Loading publication…</p>:!product?<div className="edu-empty"><h1>This publication isn’t available.</h1><p>Visit the catalogue to see current resources.</p></div>:
         <div className="edu-detail"><Cover product={product} /><div><p className="edu-eyebrow">{product.category_name} / {product.format} {product.edition && ` / ${product.edition}`}</p><h1>{product.title}</h1><p className="edu-meta">By {product.author}</p><p>{product.description}</p>
           {product.includes && <><h2>What’s included</h2><p className="edu-preline">{product.includes}</p></>}{product.audience && <><h2>Who it’s for</h2><p>{product.audience}</p></>}{product.author_bio && <><h2>About the authors</h2><p>{product.author_bio}</p></>}
           {product.has_sample && <details><summary>View sample page</summary><Image width={560} height={790} unoptimized src={`/api/education/catalogue/${slug}/sample`} alt="Sample publication page" /></details>}

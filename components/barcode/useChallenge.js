@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { refreshSession } from '@netlify/identity';
-import { useAuth } from '../auth/AuthProvider';
+import { identity } from '../../utils/identity-bridge';
+import { useAuth } from '../auth/auth-context';
 import { clearChallengeIntent } from '../../utils/barcode-challenge/intent';
 
 import { track } from '../../utils/analytics.mjs';
@@ -16,7 +16,7 @@ const ChallengeContext = createContext(null);
 async function call(method, body) {
   const options = method === 'GET' ? {} : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
   let response = await fetch('/api/barcode-challenge', options);
-  if (response.status === 401 && await refreshSession().catch(() => null)) response = await fetch('/api/barcode-challenge', options);
+  if (response.status === 401 && await identity.refreshSession().catch(() => null)) response = await fetch('/api/barcode-challenge', options);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status });
   return data;

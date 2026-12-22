@@ -5,7 +5,7 @@ import Promotion,{ usePromotion } from './education/Promotion';
 import CampaignBanner, { useCampaignBanner } from './barcode/CampaignBanner';
 
 export default function Layout({ children }) {
-  const campaign=usePromotion();
+  const promotion=usePromotion();
   const challengeBanner=useCampaignBanner();
   return (
     <div className="site-shell">
@@ -14,8 +14,8 @@ export default function Layout({ children }) {
       {/* One banner slot: the Barcode Challenge campaign first, then a featured
           guide, then the guest invitation. The invitation pop-up is separate. */}
       <CampaignBanner banner={challengeBanner} />
-      {!challengeBanner.show && <Promotion campaign={campaign} />}
-      <MembershipInvite suppressBanner={challengeBanner.show || Boolean(campaign)} />
+      {!challengeBanner.show && <Promotion {...promotion} />}
+      <MembershipInvite suppressBanner={challengeBanner.show || Boolean(promotion.campaign)} />
       <main id="main-content" className="site-main">
         {children}
       </main>

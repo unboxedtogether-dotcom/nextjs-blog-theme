@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { NetlifyDB } from '@netlify/database-dev';
+import { TestDatabase } from './support/database.mjs';
 import {
   checkinSchedule, reminderEligibility, referralStage, welcomeStatus, optionalStatus,
 } from '../utils/member-status.mjs';
@@ -133,7 +133,7 @@ describe('member management, reminders and referrals', () => {
   before(async () => {
     stopProvider();
     delete process.env.RESEND_WEBHOOK_SECRET;
-    localDb = new NetlifyDB({ logger: () => {} });
+    localDb = new TestDatabase();
     const url = await localDb.start();
     await localDb.applyMigrations(fileURLToPath(new URL('../netlify/database/migrations', import.meta.url)));
     process.env.NETLIFY_DB_URL = url;
@@ -181,7 +181,7 @@ describe('member management, reminders and referrals', () => {
     stopProvider();
     signInAs(null);
     await owner?.end().catch(() => {});
-    await localDb?.stop?.().catch(() => {});
+    await localDb?.stop();
   });
 
   const list = async (query = '') => {
