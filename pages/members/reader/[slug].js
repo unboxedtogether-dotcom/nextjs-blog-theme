@@ -4,9 +4,11 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
 import { useMemberData } from '../../../utils/use-member-data';
-import { educationRequest,useEducation } from '../../../components/education/Publications';
+import { educationRequest,freeGuide,useEducation } from '../../../components/education/Publications';
 
-function Reader({publication,base,returnHref}) {
+import { downloadGuide } from '../../../utils/analytics.mjs';
+
+function Reader({publication,base,returnHref,slug}) {
   const [page,setPage]=useState(publication.state?.page || 1);
   const [furthest,setFurthest]=useState(publication.state?.furthest || 0);
   const [scale,setScale]=useState(100);
@@ -53,7 +55,7 @@ function Reader({publication,base,returnHref}) {
     </div><div ref={stage} className="edu-reader-stage" tabIndex={0} aria-label={`Reading area, page ${page} of ${publication.pages}`}>
       {error?<div role="alert">{error} <button type="button" onClick={() => setRetry((value) => value+1)}>Retry page</button></div>:!data?<p role="status">Loading page {page}…</p>:<Image width={data.width} height={data.height} unoptimized className={`edu-page-image edu-page-image--${fit}`} style={{'--zoom':scale/100}} src={`data:image/png;base64,${data.image}`} alt={`Publication page ${page}. A text alternative is available below.`} />}
     </div>{data && <details className="edu-transcript"><summary>Text alternative for page {page}</summary><p className="edu-preline">{data.text || 'No selectable text is available on this page. Contact support@unboxedtogether.com for an accessible alternative.'}</p></details>}</div>
-    <aside className="edu-reader-notes"><p className="edu-eyebrow">Edition {publication.edition} · {Math.min(100,Math.round(furthest/publication.pages*100))}% read</p>{publication.downloadable && <p><a href={`${base}/download?version=${publication.version}`}>Download PDF</a></p>}
+    <aside className="edu-reader-notes"><p className="edu-eyebrow">Edition {publication.edition} · {Math.min(100,Math.round(furthest/publication.pages*100))}% read</p>{publication.downloadable && <p><a href={`${base}/download?version=${publication.version}`} onClick={(event) => downloadGuide(event, 'unboxed-together-guide.pdf', slug === freeGuide)}>Download PDF</a></p>}
     {publication.contents?.length>0 && <details><summary>Contents</summary><ol>{publication.contents.map((item,index) => <li key={`${item.page}-${index}`} style={{paddingInlineStart:item.depth*7}}><button type="button" onClick={() => move(item.page)}>{item.title} <span>({item.page})</span></button></li>)}</ol></details>}
     {!publication.preview && <><h2>Private notebook</h2><button type="button" onClick={() => saveMark({bookmarked:!active?.bookmarked})} disabled={saving} aria-pressed={Boolean(active?.bookmarked)}>{active?.bookmarked?'Remove bookmark':'Bookmark this page'}</button><label>Note for page {page}<textarea value={draft} maxLength={8000} rows="4" onChange={(event) => setDraft(event.target.value)} /></label><button type="button" onClick={() => saveMark({note:draft})} disabled={saving}>Save note</button>
       {(marks.some((mark) => mark.bookmarked || mark.note)) && <details><summary>My bookmarks &amp; notes</summary><ul>{marks.filter((mark) => mark.bookmarked || mark.note).sort((first,second) => first.page-second.page).map((mark) => <li key={mark.page}><button type="button" onClick={() => move(mark.page)}>Page {mark.page}{mark.bookmarked?' · Bookmark':''}{mark.note?' · Note':''}</button></li>)}</ul></details>}</>}
@@ -68,5 +70,5 @@ export default function ReaderPage() {
   const preview=router.query.preview==='1';
   const base=`/api/education/publication/${slug}`;
   const {data,loading,error}=useMemberData(`${base}/reader?version=${encodeURIComponent(version)}&preview=${preview?'1':'0'}`);
-  return <><Head><title>Unboxed Reader | Unboxed Together</title><meta name="robots" content="noindex,nofollow" /></Head>{error?<main className="edu-shell edu-content"><Link href="/members/library">← My Library</Link><h1>Unboxed Reader</h1><p role="alert">{error}</p></main>:loading || !data?<main className="edu-shell edu-content"><p role="status">Opening Unboxed Reader…</p></main>:<Reader key={data.version} publication={data} base={base} returnHref={preview?'/members/admin?tab=education':'/members/library'} />}</>;
+  return <><Head><title>Unboxed Reader | Unboxed Together</title><meta name="robots" content="noindex,nofollow" /></Head>{error?<main className="edu-shell edu-content"><Link href="/members/library">← My Library</Link><h1>Unboxed Reader</h1><p role="alert">{error}</p></main>:loading || !data?<main className="edu-shell edu-content"><p role="status">Opening Unboxed Reader…</p></main>:<Reader slug={slug} key={data.version} publication={data} base={base} returnHref={preview?'/members/admin?tab=education':'/members/library'} />}</>;
 }

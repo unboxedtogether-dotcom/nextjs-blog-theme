@@ -93,8 +93,10 @@ describe('barcode challenge and local food network', () => {
     const first = await call(fn.challenge, memberA, 'POST', '/api/barcode-challenge', { action: 'enrol', source: 'test' });
     assert.equal(first.status, 200, first.text);
     assert.equal(first.body.state.participant.status, 'registered');
+    assert.equal(first.body.milestone, 'registered');
     const again = await call(fn.challenge, memberA, 'POST', '/api/barcode-challenge', { action: 'enrol', source: 'test' });
     assert.equal(again.status, 200);
+    assert.equal(again.body.milestone, undefined);
     const [{ total }] = (await owner.query('SELECT COUNT(*)::int AS total FROM challenge_participants WHERE user_id = $1', [memberA.sub])).rows;
     assert.equal(total, 1);
     const events = (await owner.query("SELECT event_type FROM challenge_events WHERE user_id = $1 AND event_type = 'enrolled'", [memberA.sub])).rows;

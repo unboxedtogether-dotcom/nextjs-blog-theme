@@ -2,8 +2,10 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Head from 'next/head';
 import Layout from '../../components/Layout';
-import { Cover,dateLabel,labels } from '../../components/education/Publications';
+import { Cover,dateLabel,freeGuide,labels } from '../../components/education/Publications';
 import { useMemberData } from '../../utils/use-member-data';
+
+import { downloadGuide } from '../../utils/analytics.mjs';
 
 export default function Library() {
   const {data,loading,error}=useMemberData('/api/education/library');
@@ -19,7 +21,7 @@ export default function Library() {
         const editions=type?item.list.filter((edition) => edition.sources.includes(type)):item.list;
         const current=editions[0];
         const percent=Math.round(current.furthest/current.page_count*100);
-        const editionActions=(edition) => <div className="edu-actions">{item.online && <Link className="edu-button" href={`/members/reader/${item.slug}?version=${edition.version_id}`}>{edition.furthest?'Continue reading':'Read guide'}</Link>}{item.downloadable && <a className="edu-text-link" href={`/api/education/publication/${item.slug}/download?version=${edition.version_id}`}>Download PDF</a>}</div>;
+        const editionActions=(edition) => <div className="edu-actions">{item.online && <Link className="edu-button" href={`/members/reader/${item.slug}?version=${edition.version_id}`}>{edition.furthest?'Continue reading':'Read guide'}</Link>}{item.downloadable && <a className="edu-text-link" href={`/api/education/publication/${item.slug}/download?version=${edition.version_id}`} onClick={(event) => downloadGuide(event, `${item.slug}.pdf`, item.slug === freeGuide)}>Download PDF</a>}</div>;
         return <article className="edu-card" key={item.slug}><Cover product={{...item,edition:current.edition}} /><div className="edu-card-body"><p className="edu-eyebrow">{current.sources.map((source) => labels[source]).join(' / ')}</p><h2>{item.title}</h2><p>{item.summary}</p><p className="edu-meta">{item.author} · {item.category_name} · {current.edition} · Added {dateLabel(current.date_added)}</p>{item.online && <label className="edu-progress">{percent}% read<progress value={percent} max="100" /></label>}{editionActions(current)}{editions.length>1 && <details><summary>Available editions ({editions.length})</summary>{editions.map((edition) => <div key={edition.version_id}><h3>{edition.edition}</h3><p>{edition.changes}</p>{editionActions(edition)}</div>)}</details>}</div></article>;
       })}</div>}
     </section>

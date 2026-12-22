@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { Icon } from './Ui';
 
+import { downloadGuide } from '../../utils/analytics.mjs';
+
 export const GUIDE_URL = '/api/barcode-challenge/guide';
 const PUBLIC_PAGE = 'https://unboxedtogether.com/barcode-challenge';
 
@@ -40,7 +42,7 @@ export default function GuideActions({ compact = false }) {
 
   return (
     <div className={`bc-guide-actions ${compact ? 'is-compact' : ''}`}>
-      <a className="ut-btn ut-btn--primary" href={GUIDE_URL} download><Icon name="download" size={20} /> Download Free Information Guide</a>
+      <a className="ut-btn ut-btn--primary" href={GUIDE_URL} download onClick={(event) => downloadGuide(event, 'unboxed-together-30-day-barcode-challenge.pdf', true, setMessage)}><Icon name="download" size={20} /> Download Free Information Guide</a>
       <a className="ut-btn ut-btn--secondary" href={`${GUIDE_URL}?disposition=inline`} target="_blank" rel="noopener"><Icon name="eye" size={20} /> View Free Information Guide<span className="sr-only"> (opens in a new tab)</span></a>
       <button className="ut-btn ut-btn--secondary" type="button" onClick={print}><Icon name="print" size={20} /> Print Free Information Guide</button>
       <button className="ut-btn ut-btn--secondary" type="button" onClick={share}><Icon name="share" size={20} /> Share the challenge</button>

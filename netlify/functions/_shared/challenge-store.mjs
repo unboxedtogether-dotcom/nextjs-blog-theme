@@ -152,11 +152,15 @@ export async function setStartDate(query, userId, value) {
   const problem = validateStartDate(value, today);
   if (problem) throw new ChallengeError(422, problem);
   const status = effectiveStatus({ status: 'scheduled', start_date: value }, today);
-  await query(`
+  const [updated] = await query(`
     UPDATE challenge_participants SET start_date = $3::date, expected_completion_date = $4::date, status = $5, updated_at = NOW()
-    WHERE user_id = $1 AND challenge_id = $2
-  `, [userId, CHALLENGE_ID, value, expectedCompletion(value), status]);
+    WHERE user_id = $1 AND challenge_id = $2 AND status NOT IN ('completed', 'withdrawn')
+      AND start_date IS NOT DISTINCT FROM $6::date
+    RETURNING id
+  `, [userId, CHALLENGE_ID, value, expectedCompletion(value), status, participant.start_date]);
+  if (!updated) return { started: false };
   await logEvent(query, userId, participant.start_date ? 'start_date_changed' : 'start_date_set');
+  return { started: status === 'active' && effectiveStatus(participant, today) !== 'active' };
 }
 
 export async function withdraw(query, userId) {
@@ -173,8 +177,9 @@ export async function complete(query, userId) {
   if (participant.status === 'completed') return;
   const summary = progressSummary(participant, ukToday());
   if (!summary.finished30Days) throw new ChallengeError(409, 'You can mark the challenge as complete from Day 30.');
-  await query("UPDATE challenge_participants SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE user_id = $1 AND challenge_id = $2", [userId, CHALLENGE_ID]);
-  await logEvent(query, userId, 'completed');
+  const [updated] = await query("UPDATE challenge_participants SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE user_id = $1 AND challenge_id = $2 AND status NOT IN ('completed', 'withdrawn') RETURNING id", [userId, CHALLENGE_ID]);
+  if (updated) await logEvent(query, userId, 'completed');
+  return { completed: Boolean(updated) };
 }
 
 async function recordAssessmentConsent(query, userId) {

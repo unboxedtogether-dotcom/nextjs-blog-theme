@@ -92,3 +92,10 @@ included_files = [
 # shipped in this deploy (names only).
 [functions.admin-system-status]
   included_files = ["netlify/database/migrations/*.sql"]
+
+[[headers]]
+  for = "/analytics/*"
+  [headers.values]
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex, nofollow"
+    Content-Security-Policy = "default-src 'none'; script-src 'self' https://www.googletagmanager.com; connect-src https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; img-src https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-ancestors https://unboxedtogether.com https://www.unboxedtogether.com; base-uri 'none'; form-action 'none'"

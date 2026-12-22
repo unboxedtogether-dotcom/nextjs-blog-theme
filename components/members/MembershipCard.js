@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { dateLabel, educationRequest, priceLabel, useEducation } from '../education/Publications';
 
+import { confirmCancellation, confirmSubscription, rememberCancellation } from '../../utils/analytics.mjs';
+
 const subscriptionStates = { pending: 'Awaiting payment', incomplete: 'Payment incomplete', incomplete_expired: 'Checkout not completed', trialing: 'Trial', active: 'Active', past_due: 'Payment overdue — Stripe is retrying your card', unpaid: 'Unpaid', canceled: 'Cancelled', paused: 'Paused', expired: 'Checkout expired' };
 const live = ['active', 'trialing', 'past_due'];
 const per = (interval) => (interval === 'year' ? 'year' : 'month');
@@ -29,11 +31,19 @@ export default function MembershipCard() {
     return () => clearTimeout(timer);
   }, [processing, active, revision]);
 
+  useEffect(() => {
+    if (!data?.live || !subscription) return;
+    confirmSubscription(subscription);
+    confirmCancellation(subscription);
+  }, [data, subscription]);
+
   const run = async (action, confirmText) => {
     if (confirmText && !window.confirm(confirmText)) return;
     setBusy(action); setNotice('');
     try {
       const result = await educationRequest(`/api/membership/${action}`, {});
+      if (data.live && result.ok && action === 'cancel') rememberCancellation(subscription.id);
+      if (data.live && result.ok && action === 'resume') rememberCancellation(null);
       if (result.url) { window.location.assign(result.url); return; }
       setNotice(action === 'cancel' ? 'Your membership will end at the end of the current billing period. You keep access until then.' : 'Your membership will continue.');
       setRevision((value) => value + 1);

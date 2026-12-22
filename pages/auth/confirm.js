@@ -1,3 +1,4 @@
+import { track } from '../../utils/analytics.mjs';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -20,6 +21,12 @@ export default function ConfirmAuth() {
       if (!result) return router.replace('/login');
       if (result.type === 'recovery') return router.replace('/reset-password');
       if (result.type === 'invite') return setInviteToken(result.token);
+      if (result.type === 'oauth') track('login');
+      if (result.type === 'confirmation') {
+        track('email_verified');
+        track('sign_up');
+        track('membership_started');
+      }
       const product=result.type==='confirmation' && (educationReturnPath(result.user?.userMetadata?.education_return) || educationReturnPath(readReturnPath()));
       if (product) return router.replace(product);
       // Someone who asked to join the Barcode Challenge goes straight back to it.
