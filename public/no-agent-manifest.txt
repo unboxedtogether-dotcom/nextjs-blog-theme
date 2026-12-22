@@ -1,0 +1,1 @@
+This site does not publish an Agentic Resource Discovery manifest because it offers no agents, MCP servers or skills. A summary of its public pages is at https://unboxedtogether.com/llms.txt

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
-import { useAuth } from '../auth/AuthProvider';
+import { useAuth } from '../auth/auth-context';
 
 // Loads one Food Database record. Signed-in members get the full record;
 // everyone else gets the card summary, as the database has always worked.

@@ -5,7 +5,7 @@ import { useRouter } from 'next/router';
 import Layout from '../components/Layout';
 import SEO from '../components/SEO';
 import ContributorPhoto from '../components/contributors/ContributorPhoto';
-import { useAuth } from '../components/auth/AuthProvider';
+import { useAuth } from '../components/auth/auth-context';
 import JoinOrDashboard from '../components/membership/JoinOrDashboard';
 import { founderProfiles, lee, trisha, trishaPhotos } from '../utils/contributors';
 import { resolvePhotos } from '../utils/public-image';
@@ -170,6 +170,8 @@ export default function Home({ photos }) {
       <section className="hp-hero" aria-labelledby="hp-title">
         <div className="site-container hp-hero__grid">
           <div className="hp-hero__copy">
+            {/* While the login state is checked, the line the visitor is about to see holds its space. */}
+            {loading && <p className="hp-hero__welcome is-pending is-pending--member" aria-hidden="true">&nbsp;</p>}
             {member && <p className="hp-hero__welcome">Welcome back to Unboxed Together</p>}
             <h1 id="hp-title"><span>Understand your food.</span><span className="is-blue">Understand yourself.</span></h1>
             <p className="ut-lead">What we eat, how we live and the environments we surround ourselves with can influence how we feel. Unboxed Together helps you understand these connections, make more informed choices and discover what works for you.</p>
@@ -177,7 +179,7 @@ export default function Home({ photos }) {
               <a href="#explore" className="ut-btn ut-btn--secondary">Explore Unboxed Together</a>
               {joinLink('Join for free')}
             </div>
-            {!loading && !user && <p className="hp-hero__note">Free membership. No payment details required.</p>}
+            {!member && <p className={`hp-hero__note${loading ? ' is-pending is-pending--guest' : ''}`}>Free membership. No payment details required.</p>}
           </div>
           <div className="hp-hero__visual">
             <Image src="/images/brand/ub-symbol.png" alt="The Unboxed Together UB logo" width={480} height={613} priority sizes="(max-width: 860px) 40vw, 320px" />

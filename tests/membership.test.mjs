@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { NetlifyDB } from '@netlify/database-dev';
+import { TestDatabase } from './support/database.mjs';
 
 const origin = 'https://membership.test';
 const member = { sub: randomUUID(), email: 'member@membership.test', app_metadata: { roles: ['member'] } };
@@ -20,7 +20,7 @@ function call(handler, user, path, body, context) {
 
 before(async () => {
   delete process.env.RESEND_API_KEY;
-  database = new NetlifyDB({ logger: () => {} });
+  database = new TestDatabase();
   const url = await database.start();
   await database.applyMigrations(fileURLToPath(new URL('../netlify/database/migrations', import.meta.url)));
   process.env.NETLIFY_DB_URL = url;

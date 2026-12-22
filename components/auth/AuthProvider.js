@@ -1,9 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { getUser, onAuthChange, refreshSession } from '@netlify/identity';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getUser, logout, onAuthChange, refreshSession } from '@netlify/identity';
+import { identity } from '../../utils/identity-bridge';
 import { rememberAccount } from '../../utils/member-cookie';
 import { clearLocalSession, ensureFreshSession } from '../../utils/session';
+import { AuthContext } from './auth-context';
 
-const AuthContext = createContext({ user: null, loading: true, member: null, refresh: async () => {}, updateMember: () => {} });
+Object.assign(identity, { refreshSession, logout });
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -68,5 +70,3 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({ user, loading, member, refresh, updateMember }), [user, loading, member, updateMember]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
-
-export const useAuth = () => useContext(AuthContext);

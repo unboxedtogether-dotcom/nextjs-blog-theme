@@ -1,4 +1,4 @@
-import { refreshSession } from '@netlify/identity';
+import { identity } from './identity-bridge';
 
 // The browser keeps the Identity user after the access token in the nf_jwt
 // cookie has expired (for example after an hour away or a sleeping tab). The
@@ -23,7 +23,7 @@ const fresh = () => cookieExpiry() - Date.now() / 1000 > SAFETY_SECONDS;
 
 export async function ensureFreshSession() {
   if (fresh()) return true;
-  await refreshSession().catch(() => null);
+  await identity.refreshSession().catch(() => null);
   return fresh();
 }
 

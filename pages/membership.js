@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useAuth } from '../components/auth/AuthProvider';
+import { useAuth } from '../components/auth/auth-context';
 import Layout from '../components/Layout';
 import SEO from '../components/SEO';
 import { educationRequest, priceLabel, useEducation } from '../components/education/Publications';
@@ -39,7 +39,7 @@ export default function Membership() {
       {!data?.live && data?.plans?.length > 0 && <p className="edu-promo" role="note"><strong>Test environment.</strong> Payments here use Stripe’s sandbox. No real card is charged.</p>}
       {router.query.subscription === 'cancelled' && <p role="status">Checkout was closed. Nothing was charged.</p>}
       <h2 id="membership-plans">Choose your membership</h2>
-      {error ? <p role="alert">{error}</p> : !data ? <p role="status">Loading membership plans…</p> : !data.plans.length ? <div className="edu-empty"><p>Paid membership is not available yet. Your free membership includes the community, the Food Database and the free Barcode Challenge.</p><Link className="edu-button" href={user ? '/members' : '/signup'}>{user ? 'My Dashboard' : 'Join for free'}</Link></div> :
+      {error ? <p role="alert">{error}</p> : !data ? <p role="status" className="edu-loading">Loading membership plans…</p> : !data.plans.length ? <div className="edu-empty"><p>Paid membership is not available yet. Your free membership includes the community, the Food Database and the free Barcode Challenge.</p><Link className="edu-button" href={user ? '/members' : '/signup'}>{user ? 'My Dashboard' : 'Join for free'}</Link></div> :
         <div className="edu-grid">{data.plans.map((plan) => <article className="edu-panel" key={plan.slug}>
           <p className="edu-eyebrow">{plan.tier_name}</p><h3>{plan.name}</h3><p className="edu-price">{priceLabel(plan.amount, plan.currency)} <small>per {intervalLabel(plan.billing_interval)}</small></p>
           <p>{plan.summary}</p><p>{plan.description}</p>

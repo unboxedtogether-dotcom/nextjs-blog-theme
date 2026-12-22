@@ -19,6 +19,17 @@ test('analytics uses public route templates and approved campaign/referrer value
   assert.equal(referrerOrigin('https://checkout.stripe.com/receipt'), '');
 });
 
+test('Metricool social campaign tags are accepted and anything else is dropped', () => {
+  for (const source of ['metricool', 'threads']) {
+    for (const content of ['post', 'reel']) {
+      const tags = { utm_source: source, utm_medium: 'social', utm_campaign: 'barcode_challenge_2027', utm_content: content };
+      assert.deepEqual(campaign(`?${new URLSearchParams(tags)}`), tags);
+      assert.deepEqual(campaign(`?${new URLSearchParams({ ...tags, utm_term: 'x', email: 'person@example.test', gclid: 'x' })}`), tags);
+    }
+  }
+  assert.deepEqual(campaign('?utm_source=threads.net&utm_medium=social-post&utm_campaign=barcode_challenge_2028&utm_content=person@example.test'), {});
+});
+
 function storage() {
   const values = new Map();
   return {

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { updateUser } from '@netlify/identity';
 import FormMessage from '../auth/FormMessage';
-import { useAuth } from '../auth/AuthProvider';
+import { useAuth } from '../auth/auth-context';
 import MemberAvatar from './MemberAvatar';
 import { avatarMaxBytes, bioLimit } from '../../utils/member-options.mjs';
 import { questionnaireSections } from '../../utils/welcome-questionnaire.mjs';

@@ -4,7 +4,7 @@ import { loginHref } from '../utils/membership-prompt';
 import Layout from '../components/Layout';
 import SEO from '../components/SEO';
 import { BrandImage } from '../components/BrandLogo';
-import { useAuth } from '../components/auth/AuthProvider';
+import { useAuth } from '../components/auth/auth-context';
 import JoinOrDashboard from '../components/membership/JoinOrDashboard';
 import { siteConfig } from '../utils/site-config';
 

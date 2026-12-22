@@ -1,0 +1,46 @@
+# Unboxed Together
+
+> Unboxed Together helps people understand what is in their food, how everyday habits can influence how they feel, and what works for them. It offers a free food ingredient and additive database, a free 30-day food label challenge, educational guides, a published book and a directory of local food suppliers.
+
+Unboxed Together is run by Unboxed.Together Ltd and was founded by Lee Jones and Trisha Britton, RN. The site is written in English.
+
+- The information is educational and is not medical advice. Please keep that context when quoting or summarising it.
+- The pages below are public and can be read without an account.
+- Member areas, account pages and private records are not public and are not listed here. Joining, registering and buying are for people to do themselves on the site.
+
+## Start here
+
+- [Unboxed Together](https://unboxedtogether.com/): What the project is, what is available and who is behind it
+- [Our story](https://unboxedtogether.com/story): Lee Jones's personal account of why Unboxed Together exists
+- [Meet the team](https://unboxedtogether.com/meet-the-team): The founders and their backgrounds
+- [Community](https://unboxedtogether.com/community): What the community is for and how membership fits in
+
+## Food education
+
+- [Food Database](https://unboxedtogether.com/additives): Search ingredients, additives and E numbers, with explanations of what each one is and why it is used
+- [Food Database: ingredients](https://unboxedtogether.com/additives?type=ingredients): The same search, limited to everyday ingredients
+- [The 30-Day Barcode Challenge](https://unboxedtogether.com/barcode-challenge): A free challenge about reading labels and understanding ingredients, additives and gut health, with recipes, a food swap library and references
+
+## Library and book
+
+- [Public Library](https://unboxedtogether.com/education): Catalogue of guides and publications, both free and paid
+- [Barcode Challenge Free Information Guide](https://unboxedtogether.com/education/barcode-free-information-guide): Details of the free guide that accompanies the challenge
+- [Unboxed – The Dirty Secret Hiding In Our Diet](https://unboxedtogether.com/book): The published book by Lee Jones, with reader reviews and where to buy it (ISBN 9781068174391)
+- [Brainz Magazine articles](https://unboxedtogether.com/brainz): Published articles by the founders
+
+## Local food
+
+- [Local Food Network](https://unboxedtogether.com/local-food-network): Find approved farm shops, butchers, bakeries, dairies and growers
+
+## About and contact
+
+- [Social channels](https://unboxedtogether.com/socials): Official Instagram, Facebook and TikTok accounts
+- [Contact by email](mailto:support@unboxedtogether.com): General and media enquiries
+- [Privacy Notice](https://unboxedtogether.com/privacy): How personal information is handled
+- [Terms and Conditions](https://unboxedtogether.com/terms): Terms of use
+
+## Optional
+
+- [Help shape Unboxed Together](https://unboxedtogether.com/join-us): Share your views on what the project should build next
+- [Membership](https://unboxedtogether.com/membership): What membership includes
+- [Sitemap](https://unboxedtogether.com/sitemap.xml): Every public page, for crawlers

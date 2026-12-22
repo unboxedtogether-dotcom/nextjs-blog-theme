@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { NetlifyDB } from '@netlify/database-dev';
+import { TestDatabase } from './support/database.mjs';
 
 const origin = 'https://isolation.test';
 
@@ -51,7 +51,7 @@ describe('member account isolation', () => {
   let submissionB;
 
   before(async () => {
-    localDb = new NetlifyDB({ logger: () => {} });
+    localDb = new TestDatabase();
     const url = await localDb.start();
     await localDb.applyMigrations(fileURLToPath(new URL('../netlify/database/migrations', import.meta.url)));
     process.env.NETLIFY_DB_URL = url;
@@ -89,7 +89,7 @@ describe('member account isolation', () => {
   after(async () => {
     signInAs(null);
     await owner?.end().catch(() => {});
-    await localDb?.stop?.().catch(() => {});
+    await localDb?.stop();
   });
 
   test('signed-out visitors get no member or admin data', async () => {
@@ -196,6 +196,20 @@ describe('member account isolation', () => {
     }
     const dashboard = await call(fn.member, memberA, 'GET', '/api/member');
     assert.equal(dashboard.body.isAdmin, false);
+  });
+
+  test('the team link is offered only to admins the team area would accept', async () => {
+    const flags = async (member) => [
+      (await call(fn.member, member, 'GET', '/api/member?summary=1')).body.isAdmin,
+      (await call(fn.member, member, 'GET', '/api/member')).body.isAdmin,
+    ];
+    assert.deepEqual(await flags(memberA), [false, false]);
+    assert.deepEqual(await flags(roleOnlyAdmin), [false, false], 'the role alone is not enough');
+    const listed = { sub: randomUUID(), email: 'listed-admin@isolation.test', name: 'Listed Admin', roles: ['admin'] };
+    await owner.query("INSERT INTO member_admins (email, added_by) VALUES ($1, 'test')", [listed.email]);
+    assert.deepEqual(await flags(listed), [true, true]);
+    assert.deepEqual(await flags({ ...listed, roles: ['member'] }), [false, false], 'the list alone is not enough');
+    await owner.query('DELETE FROM member_admins WHERE email = $1', [listed.email]);
   });
 
   test('the database itself blocks cross-account reads and writes', async () => {

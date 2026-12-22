@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { NetlifyDB } from '@netlify/database-dev';
+import { TestDatabase } from './support/database.mjs';
 
 const origin = 'https://overview.test';
 const tracker = { sub: randomUUID(), email: 'tracker@overview.test', name: 'Overview Tracker', roles: ['member'] };
@@ -43,7 +43,7 @@ describe('team area overview and reminders', () => {
 
   before(async () => {
     delete process.env.RESEND_API_KEY;
-    localDb = new NetlifyDB({ logger: () => {} });
+    localDb = new TestDatabase();
     const url = await localDb.start();
     await localDb.applyMigrations(fileURLToPath(new URL('../netlify/database/migrations', import.meta.url)));
     process.env.NETLIFY_DB_URL = url;
@@ -87,7 +87,7 @@ describe('team area overview and reminders', () => {
   after(async () => {
     signInAs(null);
     await owner?.end().catch(() => {});
-    await localDb?.stop?.().catch(() => {});
+    await localDb?.stop();
   });
 
   const overview = async () => {

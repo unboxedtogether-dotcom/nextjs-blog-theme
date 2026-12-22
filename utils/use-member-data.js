@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
-import { refreshSession } from '@netlify/identity';
-import { useAuth } from '../components/auth/AuthProvider';
+import { identity } from './identity-bridge';
+import { useAuth } from '../components/auth/auth-context';
 import { signOutCompletely } from './sign-out';
 
 export function useMemberData(endpoint = '/api/member') {
@@ -21,7 +21,7 @@ export function useMemberData(endpoint = '/api/member') {
     const load = () => fetch(endpoint, { signal: controller.signal });
     load()
       // An expired session is refreshed once and the request retried.
-      .then(async (response) => (response.status === 401 && await refreshSession().catch(() => null) ? load() : response))
+      .then(async (response) => (response.status === 401 && await identity.refreshSession().catch(() => null) ? load() : response))
       .then(async (response) => {
         if (response.status === 401) {
           // Still rejected: the session has expired. Clear it fully so the login

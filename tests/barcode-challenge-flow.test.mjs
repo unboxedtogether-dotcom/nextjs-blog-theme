@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { NetlifyDB } from '@netlify/database-dev';
+import { TestDatabase } from './support/database.mjs';
 
 const origin = 'https://challenge.test';
 const memberA = { sub: randomUUID(), email: 'a@challenge.test', name: 'Challenge Member A', roles: ['member'] };
@@ -44,7 +44,7 @@ describe('barcode challenge and local food network', () => {
 
   before(async () => {
     delete process.env.RESEND_API_KEY;
-    localDb = new NetlifyDB({ logger: () => {} });
+    localDb = new TestDatabase();
     const url = await localDb.start();
     await localDb.applyMigrations(fileURLToPath(new URL('../netlify/database/migrations', import.meta.url)));
     process.env.NETLIFY_DB_URL = url;
@@ -67,7 +67,7 @@ describe('barcode challenge and local food network', () => {
   after(async () => {
     signInAs(null);
     await owner?.end().catch(() => {});
-    await localDb?.stop?.().catch(() => {});
+    await localDb?.stop();
   });
 
   test('signed-out visitors cannot see challenge records, the guide or admin data', async () => {

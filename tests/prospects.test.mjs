@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { NetlifyDB } from '@netlify/database-dev';
+import { TestDatabase } from './support/database.mjs';
 import { cleanProspectSubmission, toggleOption } from '../utils/prospect-questionnaire.mjs';
 import { safeReturnPath } from '../utils/auth-errors.js';
 
@@ -60,7 +60,7 @@ describe('prospective member journey', () => {
   let identityEvents;
 
   before(async () => {
-    localDb = new NetlifyDB({ logger: () => {} });
+    localDb = new TestDatabase();
     const url = await localDb.start();
     await localDb.applyMigrations(fileURLToPath(new URL('../netlify/database/migrations', import.meta.url)));
     process.env.NETLIFY_DB_URL = url;
@@ -96,7 +96,7 @@ describe('prospective member journey', () => {
   after(async () => {
     signInAs(null);
     await owner?.end().catch(() => {});
-    await localDb?.stop?.().catch(() => {});
+    await localDb?.stop();
   });
 
   const count = async (sql, params = []) => (await owner.query(sql, params)).rows[0].n;

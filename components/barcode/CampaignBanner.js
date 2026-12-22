@@ -1,16 +1,16 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useAuth } from '../auth/AuthProvider';
+import { useAuth } from '../auth/auth-context';
 import { isQuietPath } from '../../utils/membership-prompt';
 import { CAMPAIGN, campaignPhase, countdownLabel } from '../../utils/barcode-challenge/campaign.mjs';
+import { CAMPAIGN_BANNER_KEY as KEY } from '../../utils/first-paint.mjs';
 import { CHALLENGE_JOIN_PATH } from '../../utils/barcode-challenge/intent';
 import { dateFor, useClientToday, useSessionFlag } from '../../utils/barcode-challenge/use-campaign';
 
-const KEY = `ut-campaign-banner-${CAMPAIGN.id}`;
-
 // True when the campaign banner should take the banner slot on this page.
 // Not shown on the challenge page itself, sign-in/sign-up steps or member
-// pages, and never once the shared 30 days are over.
+// pages, and never once the shared 30 days are over. `pending` is the static
+// HTML, before the browser's date is known: see utils/first-paint.mjs.
 export function useCampaignBanner() {
   const router = useRouter();
   const today = useClientToday();
@@ -19,13 +19,31 @@ export function useCampaignBanner() {
   const hiddenHere = path === CAMPAIGN.path || isQuietPath(path) || path.startsWith('/education/') || path === '/404';
   const phase = today ? campaignPhase(dateFor(today)) : 'ended';
   const show = Boolean(today) && !closed && phase !== 'ended' && !hiddenHere;
-  return { show, close, today };
+  return { show, close, today, pending: !today && !hiddenHere };
+}
+
+// The strip as it appears in the static HTML. The stylesheet shows it only when
+// the first-paint script says the campaign is on, with the matching wording.
+function PendingBanner() {
+  return (
+    <aside className="campaign-banner is-pending-banner" aria-label="30-Day Barcode Challenge">
+      <p>
+        <strong className="if-upcoming">{`The 30-Day Barcode Challenge starts ${CAMPAIGN.launchLabel}.`}</strong>
+        <strong className="if-live">The 30-Day Barcode Challenge is under way.</strong>
+        {' '}<span>Free to join — register now and get your guide.</span>
+        <span className="campaign-banner__count" />
+      </p>
+      <Link className="campaign-banner__cta" href={CHALLENGE_JOIN_PATH}>Register free</Link>
+      <button type="button" className="campaign-banner__close" aria-label="Hide this message">×</button>
+    </aside>
+  );
 }
 
 // One slim, dismissible strip below the navigation. Registered participants
 // see their confirmation instead of another invitation to register.
 export default function CampaignBanner({ banner }) {
   const { user, member } = useAuth();
+  if (banner.pending) return <PendingBanner />;
   if (!banner.show) return null;
   const registered = Boolean(user && member?.challenge);
   const now = dateFor(banner.today);

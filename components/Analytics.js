@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import {
@@ -6,15 +6,6 @@ import {
   pendingCheckout, trackObservedOrders, receiveAnalyticsReady, setPreference, syncPreference, trackEngagement, trackOutbound,
   trackPublicPage, trackScroll,
 } from '../utils/analytics.mjs';
-
-const subscribeToProductionContext = () => () => {};
-const serverProductionContext = () => false;
-
-export function CookiePreferences() {
-  const available = useSyncExternalStore(subscribeToProductionContext, isAnalyticsProduction, serverProductionContext);
-  if (!available) return null;
-  return <button type="button" className="analytics-preferences" onClick={() => window.dispatchEvent(new Event('ut-cookie-settings'))}>Cookie preferences</button>;
-}
 
 export default function Analytics() {
   const router = useRouter();
@@ -111,15 +102,30 @@ export default function Analytics() {
     };
   }, [choice, paymentReturn]);
 
+  // Tells the stylesheet how tall the open panel is, so pages keep that much
+  // room below their content and every button can be scrolled clear of it.
+  const panel = useRef(null);
+  const open = choice !== undefined && (!choice || managing);
+  useEffect(() => {
+    if (!open) return undefined;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty('--consent-height', `${panel.current?.offsetHeight || 0}px`));
+    observer.observe(panel.current);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--consent-height');
+    };
+  }, [open]);
+
   function choose(value) {
     setPreference(value);
     setChoice(preference());
     setManaging(false);
   }
 
-  if (choice === undefined || (choice && !managing)) return null;
+  if (!open) return null;
   return (
-    <section className="analytics-consent" aria-label="Cookie preferences">
+    <section ref={panel} className="analytics-consent" aria-label="Cookie preferences">
       <h2>{managing ? 'Manage cookie preferences' : 'Your cookie choices'}</h2>
       <p>Essential storage keeps the site working and remembers your choice. With your permission, Google Analytics helps us understand which public pages and campaigns people use. Advertising and personalisation are off.</p>
       {managing && <p>Analytics is currently {choice === 'accepted' ? 'on' : 'off'}. You can change this at any time. <Link href="/privacy#analytics">Read the Privacy Notice</Link>.</p>}

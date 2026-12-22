@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { signOutCompletely } from '../utils/sign-out';
 import { joinHref, loginHref } from '../utils/membership-prompt';
 import { coreNavigation,defaultNavigation,isCurrent,navigationOptions,updateLegacyNavigation } from '../utils/site-navigation';
-import { useAuth } from './auth/AuthProvider';
+import { useAuth } from './auth/auth-context';
 import BrandLogo from './BrandLogo';
 import MemberAvatar from './members/MemberAvatar';
 

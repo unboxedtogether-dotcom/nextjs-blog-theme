@@ -27,7 +27,7 @@ export default function LabelExplorer() {
       </div>
       <div className="bc-label__explain" aria-live="polite">
         <p className="bc-kicker">Why is it there?</p>
-        <h4>{item.name}</h4>
+        <h3>{item.name}</h3>
         <p>{item.why}</p>
         <div className="bc-label__notice">
           <strong>What to notice on this label</strong>

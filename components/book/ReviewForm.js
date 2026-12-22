@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useAuth } from '../auth/AuthProvider';
+import { useAuth } from '../auth/auth-context';
 import FormMessage from '../auth/FormMessage';
 
 const emptyForm = { name: '', email: '', rating: 0, headline: '', review: '', purchaseLocation: '', consent: false, website: '' };
