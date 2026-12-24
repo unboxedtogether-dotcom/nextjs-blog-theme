@@ -1,6 +1,7 @@
 import { getUser } from '@netlify/identity';
+import { privateHandler } from './_shared/private-handler.mjs';
 import { ensureProfile, withMemberAccess } from './_shared/member-access.mjs';
-import { loadMemberExport, loadSubmissionList } from './_shared/member-records.mjs';
+import { loadAccountExport, loadMemberExport, loadSubmissionList } from './_shared/member-records.mjs';
 import { loadProgressState } from './_shared/progress-store.mjs';
 import { buildProgressReport } from './_shared/progress-report.mjs';
 import { buildTimeline } from '../../utils/progress-timeline.mjs';
@@ -9,7 +10,7 @@ const privateHeaders = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex',
 
 // Downloads of the signed-in member's own records: a PDF progress report or a
 // complete machine-readable copy of their data.
-export default async function memberExport(request) {
+async function memberExport(request) {
   if (request.method !== 'GET') return Response.json({ error: 'Method not allowed.' }, { status: 405 });
   const user = await getUser();
   if (!user) return Response.json({ error: 'Please log in to continue.' }, { status: 401 });
@@ -18,7 +19,7 @@ export default async function memberExport(request) {
   const stamp = new Date().toISOString().slice(0, 10);
 
   if (format === 'json') {
-    const data = await withMemberAccess(user.id, (query) => loadMemberExport(query, user.id));
+    const data = { ...await withMemberAccess(user.id, (query) => loadMemberExport(query, user.id)), ...await loadAccountExport(user.id) };
     return new Response(JSON.stringify(data, null, 2), {
       headers: { ...privateHeaders, 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="unboxed-together-my-data-${stamp}.json"` },
     });
@@ -34,5 +35,7 @@ export default async function memberExport(request) {
     headers: { ...privateHeaders, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="unboxed-together-progress-${stamp}.pdf"` },
   });
 }
+
+export default privateHandler('Member export', memberExport);
 
 export const config = { path: '/api/forms/export' };

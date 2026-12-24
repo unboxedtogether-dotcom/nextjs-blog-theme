@@ -24,3 +24,10 @@ export class TestDatabase extends NetlifyDB {
     await super.stop();
   }
 }
+
+// Marks a test account's email as verified, as signup confirmation does. An
+// admin entry can only be claimed by an account with a verified email.
+export const verifyEmail = (client, { sub, email, name }) => client.query(`
+  INSERT INTO profiles (id, display_name, account_email, email_verified_at) VALUES ($1, $2, $3, NOW())
+  ON CONFLICT (id) DO UPDATE SET email_verified_at = NOW()
+`, [sub, name || 'Test account', email]);

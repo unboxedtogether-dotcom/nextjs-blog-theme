@@ -1,11 +1,12 @@
 import { getDatabase } from '@netlify/database';
+import { privateHandler } from './_shared/private-handler.mjs';
 import { getUser, verifyRequestOrigin } from '@netlify/identity';
 import { bioLimit } from '../../utils/member-options.mjs';
 import { cleanSectionAnswers } from '../../utils/welcome-questionnaire.mjs';
 import { authoriseAdmin, ensureProfile, questionnaireStatus, recordConsent, withMemberAccess } from './_shared/member-access.mjs';
 import { resolveMemberType } from '../../utils/member-types.mjs';
 import { appendWelcomeHistory, loadProgressState } from './_shared/progress-store.mjs';
-import { buildTimeline } from '../../utils/progress-timeline.mjs';
+import { buildTimeline, latestCategoryScores } from '../../utils/progress-timeline.mjs';
 import { attributeRegistration } from './_shared/referrals.mjs';
 
 const db = getDatabase();
@@ -33,12 +34,14 @@ async function loadMember(query, user) {
 // Headline figures for the dashboard card; the full history loads on /members/progress.
 async function progressSummary(query, userId) {
   const state = await loadProgressState(query, userId);
+  const timeline = buildTimeline(state.entries, state.currentWeek.number);
   return {
     state: state.state,
     consentGiven: state.consent.given,
     nextCheckInOpens: state.nextCheckInOpens,
     hasDraft: Boolean(state.drafts.weekly_checkin || state.drafts.baseline_wellbeing),
-    summary: buildTimeline(state.entries, state.currentWeek.number).summary,
+    summary: timeline.summary,
+    categories: latestCategoryScores(timeline.weeks),
   };
 }
 
@@ -83,7 +86,7 @@ async function savePreferences(query, user, input) {
   return { status: 200 };
 }
 
-export default async function memberData(request) {
+async function memberData(request) {
   const user = await getUser();
   if (!user) return Response.json({ error: 'Please log in to continue.' }, { status: 401 });
   await ensureProfile(user);
@@ -134,5 +137,7 @@ export default async function memberData(request) {
   }
   return Response.json({ ok: true });
 }
+
+export default privateHandler('Member data', memberData);
 
 export const config = { path: '/api/member' };

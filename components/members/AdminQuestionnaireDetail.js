@@ -5,7 +5,7 @@ import { SectionAnswers } from './SubmissionView';
 
 const formatDate = (value) => (value ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
-const consentLabels = { health_information: 'Health information (pages 2 to 4)', marketing_email: 'Marketing emails', progress_tracking: 'Progress tracking' };
+const consentLabels = { health_information: 'Health information (pages 2 to 4)', marketing_email: 'Marketing emails', progress_tracking: 'Progress tracking', challenge_assessment: 'Barcode Challenge final assessment', challenge_intentions: 'Barcode Challenge reasons for taking part' };
 
 // A member's welcome questionnaire answers. Opening it is a separate,
 // logged request; pages 2 to 4 only exist where the member gave explicit

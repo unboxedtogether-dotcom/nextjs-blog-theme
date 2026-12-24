@@ -1,7 +1,7 @@
 // Demonstration values for the design previews only. Never written to the
 // database or shown to real members.
 import { SCORING_VERSION } from './progress-checkin.mjs';
-import { buildTimeline } from './progress-timeline.mjs';
+import { buildTimeline, latestCategoryScores } from './progress-timeline.mjs';
 
 const overall = [52, 57, 63, 61, 72, 78];
 const start = Date.parse('2026-09-07T00:00:00Z');
@@ -45,4 +45,12 @@ export const sampleProgressSummary = {
   nextCheckInOpens: null,
   hasDraft: false,
   summary: buildTimeline(sampleProgressEntries, 6).summary,
+  categories: latestCategoryScores(buildTimeline(sampleProgressEntries, 6).weeks),
 };
+
+// What a member sees before giving consent or saving anything.
+export const emptyProgressState = {
+  ...sampleProgressState, consent: { given: false, givenAt: null }, state: 'needs_consent', baseline: null, nextCheckInOpens: null,
+  currentWeek: { start: sampleProgressState.currentWeek.start, number: null }, entries: [],
+};
+export const emptyProgressSummary = { state: 'needs_consent', consentGiven: false, nextCheckInOpens: null, hasDraft: false, summary: buildTimeline([]).summary, categories: latestCategoryScores([]) };

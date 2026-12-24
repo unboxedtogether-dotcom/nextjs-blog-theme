@@ -2,7 +2,7 @@ import { after,before,test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { TestDatabase } from './support/database.mjs';
+import { TestDatabase, verifyEmail } from './support/database.mjs';
 import { PDFDocument } from 'pdf-lib';
 import { openPublication,renderPublicationPage } from '../netlify/functions/_shared/publication-render.mjs';
 
@@ -34,6 +34,7 @@ before(async () => {
   store=await import('../netlify/functions/_shared/education.mjs');
   await store.query('INSERT INTO profiles(id,display_name) VALUES($1,$2),($3,$4)',[first.sub,'First Reader',second.sub,'Second Reader']);
   await store.query('INSERT INTO member_admins(email,added_by) VALUES($1,$2)',[admin.email,'test']);
+  await verifyEmail(store, admin);
 });
 
 after(async () => {delete globalThis.netlifyIdentityContext;await database?.stop();});

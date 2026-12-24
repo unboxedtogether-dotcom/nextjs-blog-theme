@@ -5,7 +5,7 @@ import Layout from '../../components/Layout';
 import SEO from '../../components/SEO';
 import ProgressPage from '../../components/progress/ProgressPage';
 import CheckInForm from '../../components/progress/CheckInForm';
-import { sampleProgressState } from '../../utils/progress-sample.mjs';
+import { emptyProgressState, sampleProgressState } from '../../utils/progress-sample.mjs';
 
 // Sample-data preview of MY PROGRESS and the weekly check-in for reviewing the
 // design on deploy previews without signing in. Never loads real member data
@@ -20,13 +20,14 @@ export function getStaticProps() {
 export default function ProgressPreview() {
   const { query } = useRouter();
   const checkIn = query.view === 'checkin';
+  const isNew = query.view === 'new';
   const notice = (
     <div className="preview-banner" role="note">
       <strong>Design preview with demonstration values.</strong> These scores are not a real member’s, and saving asks you to log in. This page only exists on deploy previews.{' '}
-      {checkIn ? <Link href="/members/progress-preview">Preview My progress</Link> : <Link href="/members/progress-preview?view=checkin">Preview the weekly check-in</Link>} · <Link href="/members/preview">Dashboard preview</Link>
+      {checkIn ? <Link href="/members/progress-preview">Preview My progress</Link> : <Link href="/members/progress-preview?view=checkin">Preview the weekly check-in</Link>} · <Link href="/members/progress-preview?view=new">Before the first check-in</Link> · <Link href="/members/preview">Dashboard preview</Link>
     </div>
   );
-  if (!checkIn) return <ProgressPage initial={sampleProgressState} preview notice={notice} />;
+  if (!checkIn) return <ProgressPage key={isNew ? 'new' : 'sample'} initial={isNew ? emptyProgressState : sampleProgressState} preview notice={notice} />;
   return (
     <Layout>
       <SEO title="Check-in preview | Unboxed Together" description="Sample preview of the weekly check-in." path="/members/progress-preview" />

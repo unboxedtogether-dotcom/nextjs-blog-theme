@@ -94,3 +94,30 @@ export function weeksInPeriod(weeks, periodKey) {
   const last = weeks[weeks.length - 1].weekNumber;
   return weeks.filter((week) => week.weekNumber > last - period.weeks);
 }
+
+const hasScore = (value) => value !== null && value !== undefined;
+
+// One area's own history, in the same shape as the overall timeline. A week
+// that was incomplete overall can still have a score for an area whose
+// questions were all answered. Changes compare with the last week that had a
+// score for this area; weeks without one are never zero.
+export function categoryWeeks(weeks, key) {
+  let previous = null;
+  return weeks.map((week) => {
+    const base = { weekNumber: week.weekNumber, entryDate: week.entryDate, submittedAt: week.submittedAt };
+    if (week.status === 'missed' || week.status === 'due') return { ...base, status: week.status };
+    const score = week.categories?.[key]?.score;
+    if (!hasScore(score)) return { ...base, status: 'incomplete' };
+    const item = { ...base, status: 'complete', overall: score, change: previous ? Math.round(score) - Math.round(previous.overall) : null, previousWeekNumber: previous?.weekNumber ?? null };
+    previous = item;
+    return item;
+  });
+}
+
+// The newest score for each area, for the summary cards.
+export function latestCategoryScores(weeks) {
+  return scoreCategories.map(({ key, label }) => {
+    const latest = categoryWeeks(weeks, key).filter((week) => week.status === 'complete').at(-1);
+    return { key, label, score: latest?.overall ?? null, weekNumber: latest?.weekNumber ?? null, change: latest?.change ?? null, previousWeekNumber: latest?.previousWeekNumber ?? null };
+  });
+}

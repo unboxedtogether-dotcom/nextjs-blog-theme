@@ -362,7 +362,7 @@ export async function addMemberNote(query, userId, submissionId, body) {
 // (the restricted role has no DELETE on history) and only for the signed-in
 // member's own id, after the member has confirmed. A content-free event is
 // kept so the erasure itself stays on record.
-async function asOwner(userId, work) {
+export async function asOwner(userId, work) {
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');

@@ -7,6 +7,7 @@ import SEO from '../SEO';
 import ProgressOverview from './ProgressOverview';
 import { ProgressConsentManager } from './ProgressConsent';
 import WelcomeStartingPoint from './WelcomeStartingPoint';
+import { scoreCategories } from '../../utils/progress-checkin.mjs';
 
 export const progressSeo = <SEO title="My progress | Unboxed Together" description="Your private weekly progress." path="/members/progress" />;
 const longDate = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -37,6 +38,7 @@ export function CheckInPrompt({ progress }) {
 export default function ProgressPage({ initial, preview = false, notice = null }) {
   const router = useRouter();
   const [progress, setProgress] = useState(initial);
+  const [erased, setErased] = useState(false);
   const hasRecords = progress.entries.length > 0;
 
   const addNote = async (submissionId, body) => {
@@ -53,15 +55,16 @@ export default function ProgressPage({ initial, preview = false, notice = null }
       <Head><meta name="robots" content="noindex, nofollow" /></Head>
       <div className="member-page progress-page">
         <header className="member-hero compact">
-          <p className="member-kicker">Private to you</p>
-          <h1>My progress</h1>
+          <p className="member-kicker">My Health Journey · Private to you</p>
+          <h1>My Progress</h1>
           <p>Your weekly scores out of 100, built from your own answers. Higher scores mean you reported better wellbeing or more consistent habits that week.</p>
         </header>
         <nav className="dashboard-nav" aria-label="Member sections">
           <Link href="/members">Dashboard</Link>
-          <Link href="/members/progress" className="is-active" aria-current="page">My progress</Link>
+          <Link href="/members/progress" className="is-active" aria-current="page">My Progress</Link>
           <Link href="/members/forms">My forms &amp; assessments</Link>
         </nav>
+        <p className="save-note" role="status">{erased ? '✓ Your consent has been withdrawn and your progress records have been deleted.' : ''}</p>
         <CheckInPrompt progress={progress} />
         {hasRecords ? (
           <ProgressOverview
@@ -71,12 +74,16 @@ export default function ProgressPage({ initial, preview = false, notice = null }
             onOpenSubmission={preview ? undefined : (rootId) => router.push(`/members/forms?id=${encodeURIComponent(rootId)}`)}
           />
         ) : (
-          <section className="profile-panel"><h2>Nothing to show yet</h2><p>Your chart and weekly history appear here once you have completed your baseline assessment.</p></section>
+          <section className="profile-panel">
+            <h2>Nothing to show yet</h2>
+            <p>Your charts and weekly history appear here once you have completed your baseline. Until then there are no scores, because we only ever show your own answers.</p>
+            <ul className="journey-empty-areas" aria-label="Areas you will see here">{scoreCategories.map((category) => <li key={category.key}>{category.fullLabel}</li>)}</ul>
+          </section>
         )}
         <WelcomeStartingPoint point={progress.welcomeStartingPoint} />
         <div className="progress-footer">
           {!preview && hasRecords && <a className="member-button secondary" href="/api/forms/export?format=pdf">Download my progress report (PDF)</a>}
-          {!preview && <ProgressConsentManager consent={progress.consent} onWithdrawn={setProgress} />}
+          {!preview && <ProgressConsentManager consent={progress.consent} onWithdrawn={(state) => { setProgress(state); setErased(true); window.scrollTo({ top: 0 }); }} />}
         </div>
       </div>
     </Layout>

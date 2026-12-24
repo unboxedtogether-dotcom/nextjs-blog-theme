@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { formatChange, weekLabel } from '../../utils/progress-timeline.mjs';
 
 // Drawn at the container's real width so text stays readable on phones.
-const layout = (width) => {
-  const size = { width, height: width < 500 ? 230 : 260, left: 34, right: width < 500 ? 58 : 64, top: 18, bottom: 34 };
+const layout = (width, compact) => {
+  const size = { width, height: compact ? 190 : width < 500 ? 230 : 260, left: 34, right: width < 500 ? 58 : 64, top: 18, bottom: 34 };
   const plotWidth = size.width - size.left - size.right;
   const plotHeight = size.height - size.top - size.bottom;
   return { size, plotWidth, plotHeight, y: (value) => size.top + plotHeight - (value / 100) * plotHeight };
@@ -42,7 +42,9 @@ export function Change({ delta, comparedWeek, compact = false }) {
 
 // Overall score over time. One series, so no legend: the heading names it.
 // Missed and incomplete weeks are gaps (dashed bridge), never zero.
-export default function ScoreChart({ weeks, baselineScore, onSelect, label = 'Overall score over time' }) {
+// `compact` is the smaller, read-only version for one area: its points are not
+// keyboard stops, because every chart has the same figures in a table below it.
+export default function ScoreChart({ weeks, baselineScore, onSelect, label = 'Overall score over time', compact = false, emptyText = 'Your chart appears once your baseline is complete.' }) {
   const wrap = useRef(null);
   const [active, setActive] = useState(null);
   const [width, setWidth] = useState(640);
@@ -51,7 +53,7 @@ export default function ScoreChart({ weeks, baselineScore, onSelect, label = 'Ov
     if (wrap.current) observer.observe(wrap.current);
     return () => observer.disconnect();
   }, []);
-  const { size, plotWidth, plotHeight, y } = layout(width);
+  const { size, plotWidth, plotHeight, y } = layout(width, compact);
   const points = weeks.map((week, index) => ({
     week,
     x: size.left + (weeks.length === 1 ? plotWidth / 2 : (index * plotWidth) / (weeks.length - 1)),
@@ -81,12 +83,12 @@ export default function ScoreChart({ weeks, baselineScore, onSelect, label = 'Ov
   };
 
   if (!plotted.length) {
-    return <p className="chart-empty">Your chart appears once your baseline is complete.</p>;
+    return <p className="chart-empty">{emptyText}</p>;
   }
 
   return (
     <div className="score-chart" ref={wrap}>
-      <svg viewBox={`0 0 ${size.width} ${size.height}`} role="img" aria-label={`${label}. ${weeks.map(describeWeek).join('. ')}.`}>
+      <svg viewBox={`0 0 ${size.width} ${size.height}`} role={compact ? 'img' : 'group'} aria-label={`${label}. ${weeks.map(describeWeek).join('. ')}.`}>
         {[0, 25, 50, 75, 100].map((value) => (
           <g key={value} className="score-chart__grid">
             <line x1={size.left} x2={size.width - size.right + 8} y1={y(value)} y2={y(value)} />
@@ -116,9 +118,7 @@ export default function ScoreChart({ weeks, baselineScore, onSelect, label = 'Ov
           <g
             key={point.week.weekNumber}
             className={`score-chart__point${activePoint === point ? ' is-active' : ''}`}
-            tabIndex={0}
-            role="button"
-            aria-label={`${describeWeek(point.week)}. Show details.`}
+            {...(compact ? {} : { tabIndex: 0, role: 'button', 'aria-label': `${describeWeek(point.week)}. Show details.` })}
             onFocus={() => setActive(points.indexOf(point))}
             onBlur={() => setActive(null)}
             onClick={() => onSelect?.(point.week.weekNumber)}
@@ -154,7 +154,7 @@ export default function ScoreChart({ weeks, baselineScore, onSelect, label = 'Ov
           )}
         </div>
       )}
-      <p className="score-chart__note">Breaks in the line are weeks without a completed check-in. They are not counted as zero.</p>
+      {!compact && <p className="score-chart__note">Breaks in the line are weeks without a completed check-in. They are not counted as zero.</p>}
     </div>
   );
 }

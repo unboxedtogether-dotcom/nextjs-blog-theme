@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { missingRequired, scoreCategories, unscoredItems } from '../../utils/progress-checkin.mjs';
 import { formatDay } from './ProgressOverview';
 
@@ -65,6 +65,10 @@ export default function CheckInForm({ formType, initialAnswers = {}, draftSavedA
   const [status, setStatus] = useState({ saving: false, error: '', draftSavedAt, confirmIncomplete: false });
   // One key per attempt: retries and double clicks reuse it, so the server saves once.
   const idempotencyKey = useRef(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '');
+  // Moving to another step puts keyboard and screen reader focus on its title.
+  const title = useRef(null);
+  const moved = useRef(false);
+  useEffect(() => { if (moved.current) title.current?.focus({ preventScroll: true }); }, [step]);
   const current = steps[step];
   const last = step === steps.length - 1;
   const setAnswer = (key, value) => setAnswers((previous) => ({ ...previous, [key]: value }));
@@ -74,15 +78,16 @@ export default function CheckInForm({ formType, initialAnswers = {}, draftSavedA
     const response = await fetch('/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'draft', formType, answers }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Your draft could not be saved.');
-    setStatus((previous) => ({ ...previous, draftSavedAt: data.draftSavedAt }));
+    setStatus((previous) => ({ ...previous, draftSavedAt: data.draftSavedAt, draftFailed: false }));
     return data;
   };
 
   const goTo = (next) => {
+    moved.current = true;
     setStep(next);
     setStatus((previous) => ({ ...previous, error: '', confirmIncomplete: false }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    saveDraft().catch(() => {});
+    saveDraft().catch(() => setStatus((previous) => ({ ...previous, draftFailed: true })));
   };
 
   const submit = async (allowIncomplete = false) => {
@@ -115,7 +120,7 @@ export default function CheckInForm({ formType, initialAnswers = {}, draftSavedA
     <form className="checkin-form" onSubmit={(event) => { event.preventDefault(); if (last) submit(); else goTo(step + 1); }} noValidate>
       <div className="ci-progress" aria-hidden="true">{steps.map((item, index) => <span key={item.key} className={index <= step ? 'is-done' : ''} />)}</div>
       <p className="onboarding-count">Step {step + 1} of {steps.length} · Think about the {dateRange ? '7 days up to the date you choose' : 'past 7 days'}</p>
-      <h2 className="ci-title">{current.title}</h2>
+      <h2 className="ci-title" ref={title} tabIndex={-1}>{current.title}</h2>
       {step === 0 && dateRange && (
         <div className="ci-question ci-date">
           <label className="ci-label" htmlFor="ci-entry-date">{formType === 'baseline_wellbeing' ? 'Date of your baseline' : 'Date of this check-in'}</label>
@@ -159,7 +164,7 @@ export default function CheckInForm({ formType, initialAnswers = {}, draftSavedA
       {!revisionOf && (
         <div className="ci-draft">
           <button type="button" className="text-button" onClick={() => saveDraft().then(() => { window.location.href = '/members/progress'; }).catch((error) => setStatus((previous) => ({ ...previous, error: error.message })))}>Save and finish later</button>
-          {status.draftSavedAt && <span>Draft saved at {formatTime(status.draftSavedAt)}</span>}
+          <span role="status">{status.draftFailed ? 'Your draft could not be saved just now. Your answers are still on this page.' : status.draftSavedAt ? `Draft saved at ${formatTime(status.draftSavedAt)}` : ''}</span>
         </div>
       )}
     </form>

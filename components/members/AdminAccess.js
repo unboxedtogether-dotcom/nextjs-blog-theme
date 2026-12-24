@@ -10,7 +10,7 @@ const actionLabels = {
   list_member_progress: 'Listed member progress', search_member_progress: 'Searched member progress', view_member_progress: 'Viewed member progress',
   list_checkin_submissions: 'Listed check-in submissions', view_submission: 'Opened a submission',
   add_private_note: 'Added a private note', export_member_report: 'Exported a progress report', view_access_log: 'Viewed the activity history',
-  allowlist_add: 'Added an admin', allowlist_remove: 'Removed an admin', allowlist_role: 'Changed an admin role',
+  allowlist_add: 'Added an admin', allowlist_remove: 'Removed an admin', allowlist_role: 'Changed an admin role', allowlist_confirm: 'Confirmed an admin email',
   list_member_types: 'Listed member types', set_member_type: 'Changed a member type',
   send_reminder: 'Sent a reminder email', send_reminders: 'Sent reminder emails', retry_email: 'Retried an email',
   list_emails: 'Listed emails', view_email: 'Opened an email', list_referrals: 'Listed referrals',
@@ -31,8 +31,8 @@ const humanise = (action) => actionLabels[action] || String(action || '').replac
 const detailLabels = { checkin: 'Check-in reminder', welcome: 'Welcome form reminder', baseline: 'Onboarding reminder', free: 'Free Member', subscribed: 'Subscribed Member', moderator: 'Moderator', commerce: 'Products and payments log' };
 const roleLabels = { admin: 'Admin', owner: 'Owner' };
 
-async function send(method, email, role) {
-  const response = await fetch('/api/admin/access', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, role }) });
+async function send(method, email, role, confirmed) {
+  const response = await fetch('/api/admin/access', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, role, confirmed }) });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'That change could not be saved.');
   return data.entries;
@@ -44,11 +44,11 @@ function Allowlist() {
   const [status, setStatus] = useState({ text: '', tone: '' });
   const [confirm, setConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
-  const change = async (method, value, role, done) => {
+  const change = async ({ method, email: value, role, done, confirmed }) => {
     setBusy(true);
     setStatus({ text: 'Saving…', tone: 'blue' });
     try {
-      await send(method, value, role);
+      await send(method, value, role, confirmed);
       setStatus({ text: done, tone: 'green' });
       if (method === 'POST') setEmail('');
       reload();
@@ -62,9 +62,16 @@ function Allowlist() {
   if (loading && !data) return <BrandLoader label="Loading admin access…" />;
   if (error && !data) return <p className="onboarding-error" role="alert">{error}</p>;
   const owners = data.entries.filter((entry) => entry.role === 'owner').length;
+  const held = data.entries.filter((entry) => entry.owner_confirmation_required);
   return (
     <section className="profile-panel">
       <h2>Admin access</h2>
+      {held.length > 0 && (
+        <div className="ci-warning" role="note">
+          <p><strong>Please check {held.length === 1 ? 'this address' : 'these addresses'}:</strong> {held.map((entry) => entry.email).join(', ')}</p>
+          <p>It may be a typing mistake. While it is on hold, no new account can use it to open member records. {data.role === 'owner' ? 'If it is a real team address, confirm it below. If not, remove it.' : 'Ask an owner to confirm or remove it.'}</p>
+        </div>
+      )}
       <p>Access to the team area needs both the Identity <strong>admin</strong> role and an entry here. An email is linked to its Identity account the first time that admin opens the team area; after that, only the linked account counts.</p>
       <p>Each entry is an <strong>Admin</strong> or an <strong>Owner</strong>. Both have the same team area access; only owners can change roles or remove an owner. You cannot remove your own access, and the team always keeps at least one owner. You are signed in as {roleLabels[data.role] || data.role}.</p>
       <div className="admin-table-wrap">
@@ -84,9 +91,11 @@ function Allowlist() {
                       </select>
                     ) : roleLabels[entry.role]}
                   </td>
-                  <td>{entry.bound ? `Linked ${formatDateTime(entry.bound_at)}` : 'Waiting for first sign-in'}</td>
+                  <td>{entry.owner_confirmation_required && <strong>On hold: needs checking. </strong>}{entry.bound ? `Linked ${formatDateTime(entry.bound_at)}` : 'Waiting for first sign-in'}</td>
                   <td>{formatDateTime(entry.added_at)}</td>
-                  <td>{!entry.isYou && !lastOwner && (entry.role !== 'owner' || data.role === 'owner') && (
+                  <td>{entry.owner_confirmation_required && data.role === 'owner' && !entry.isYou && (
+                    <button className="text-button" type="button" disabled={busy} onClick={() => setConfirm({ method: 'PATCH', email: entry.email, confirmed: true, title: `Confirm ${entry.email}?`, text: 'Check every letter. Whoever controls this inbox could open member health records.', label: 'Yes, this address is correct', done: 'Address confirmed.' })}>Confirm…</button>
+                  )}{!entry.isYou && !lastOwner && (entry.role !== 'owner' || data.role === 'owner') && (
                     <button className="text-button danger" type="button" disabled={busy} onClick={() => setConfirm({ method: 'DELETE', email: entry.email, title: `Remove ${entry.email}?`, text: 'They immediately lose access to the team area and member records. Their member account is not affected.', label: 'Remove access', danger: true, done: 'Access removed.' })}>Remove…</button>
                   )}</td>
                 </tr>
@@ -103,7 +112,7 @@ function Allowlist() {
       <SaveStatus status={status} />
       <p className="dashboard-note">The person also needs the admin role in Netlify Identity. Remove addresses that are no longer in use.</p>
       {confirm && (
-        <ConfirmDialog title={confirm.title} confirmLabel={confirm.label} danger={confirm.danger} busy={busy} onCancel={() => setConfirm(null)} onConfirm={() => change(confirm.method, confirm.email, confirm.role, confirm.done)}>
+        <ConfirmDialog title={confirm.title} confirmLabel={confirm.label} danger={confirm.danger} busy={busy} onCancel={() => setConfirm(null)} onConfirm={() => change(confirm)}>
           <p>{confirm.text}</p>
         </ConfirmDialog>
       )}
