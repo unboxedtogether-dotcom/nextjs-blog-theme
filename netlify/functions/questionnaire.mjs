@@ -1,6 +1,7 @@
 import { getUser, verifyRequestOrigin } from '@netlify/identity';
+import { privateHandler } from './_shared/private-handler.mjs';
 import { getDatabase } from '@netlify/database';
-import { cleanSectionAnswers } from '../../utils/welcome-questionnaire.mjs';
+import { HEALTH_NOTICE_VERSION, cleanSectionAnswers } from '../../utils/welcome-questionnaire.mjs';
 import { ensureProfile, recordConsent, withMemberAccess } from './_shared/member-access.mjs';
 import { appendWelcomeHistory, eraseWelcomeHistory } from './_shared/progress-store.mjs';
 
@@ -11,7 +12,7 @@ const healthHistoryTypes = ['welcome_food', 'welcome_everyday', 'welcome_health'
 
 async function withdrawHealthConsent(query, userId) {
   const removed = await query('DELETE FROM member_health_information WHERE user_id = $1 RETURNING consent_name', [userId]);
-  if (removed.length) await recordConsent(query, userId, 'health_information', 'withdrawn', removed[0].consent_name);
+  if (removed.length) await recordConsent(query, userId, 'health_information', 'withdrawn', removed[0].consent_name, HEALTH_NOTICE_VERSION);
   return removed.length > 0;
 }
 
@@ -83,7 +84,7 @@ async function saveHealthSection(query, user, section, input, healthConsent, ide
     const [profile] = await query('SELECT display_name FROM profiles WHERE id = $1', [user.id]);
     const consentName = profile?.display_name || user.email || '';
     await query('INSERT INTO member_health_information (user_id, consent_name) VALUES ($1, $2)', [user.id, consentName]);
-    await recordConsent(query, user.id, 'health_information', 'given', consentName);
+    await recordConsent(query, user.id, 'health_information', 'given', consentName, HEALTH_NOTICE_VERSION);
   }
   await query(`
     UPDATE member_health_information
@@ -94,7 +95,7 @@ async function saveHealthSection(query, user, section, input, healthConsent, ide
   return { status: 200, body: { healthConsent: true } };
 }
 
-export default async function questionnaire(request) {
+async function questionnaire(request) {
   const user = await getUser();
   if (!user) return Response.json({ error: 'Please log in to continue.' }, { status: 401 });
   await ensureProfile(user);
@@ -119,6 +120,7 @@ export default async function questionnaire(request) {
     await eraseWelcomeHistory(user.id, body.scope === 'all' ? ['welcome_details', ...healthHistoryTypes] : healthHistoryTypes);
     if (body.scope === 'all') {
       await db.sql`DELETE FROM legacy_member_baselines WHERE user_id = ${user.id}`;
+      await db.sql`DELETE FROM legacy_member_progress_checkins WHERE user_id = ${user.id}`;
       await db.sql`UPDATE profiles SET onboarding_completed = FALSE, updated_at = NOW() WHERE id = ${user.id}`;
     }
     return Response.json({ ok: true });
@@ -143,5 +145,7 @@ export default async function questionnaire(request) {
   if (result.error) return Response.json({ error: result.error }, { status: result.status });
   return Response.json({ ok: true, ...result.body });
 }
+
+export default privateHandler('Questionnaire', questionnaire);
 
 export const config = { path: '/api/questionnaire' };

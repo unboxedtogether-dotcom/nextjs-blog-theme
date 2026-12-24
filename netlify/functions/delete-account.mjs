@@ -1,4 +1,5 @@
 import { admin, getUser, verifyRequestOrigin } from '@netlify/identity';
+import { privateHandler } from './_shared/private-handler.mjs';
 import { getDatabase } from '@netlify/database';
 import { avatarKey, avatarStore } from './_shared/avatar-store.mjs';
 import { stripeClient } from './_shared/education-payment.mjs';
@@ -27,7 +28,7 @@ async function cancelBilling(userId) {
   return true;
 }
 
-export default async function deleteAccount(request) {
+async function deleteAccount(request) {
   if (request.method !== 'DELETE') return Response.json({ error: 'Method not allowed.' }, { status: 405 });
   verifyRequestOrigin(request);
   const user = await getUser();
@@ -48,7 +49,11 @@ export default async function deleteAccount(request) {
   await avatarStore().delete(avatarKey(user.id));
   await db.sql`DELETE FROM profiles WHERE id = ${user.id}`;
   await admin.deleteUser(user.id);
+  // Another open tab may have recreated the profile just before the login went.
+  await db.sql`DELETE FROM profiles WHERE id = ${user.id}`;
   return new Response(null, { status: 204 });
 }
+
+export default privateHandler('Account deletion', deleteAccount);
 
 export const config = { path: '/api/account' };

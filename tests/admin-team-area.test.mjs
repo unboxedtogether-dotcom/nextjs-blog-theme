@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { TestDatabase } from './support/database.mjs';
+import { TestDatabase, verifyEmail } from './support/database.mjs';
 import { toMinorUnits, toPounds, formatMoney } from '../utils/money.mjs';
 import { periodRange } from '../utils/admin-reporting.mjs';
 import { emailStatuses, emailStatusLabels, emailStatusGroups, emailStatusSummary, optionalProgress, referralMilestoneCounts } from '../utils/member-status.mjs';
@@ -111,6 +111,7 @@ describe('team area endpoints', () => {
     db = new pg.Client({ connectionString: url });
     await db.connect();
     await db.query("INSERT INTO member_admins (email, added_by, role) VALUES ($1, 'test', 'owner')", [owner.email]);
+    await verifyEmail(db, owner);
     for (const person of [owner, roleOnly, moderator, ...members]) {
       await db.query('INSERT INTO profiles (id, display_name, account_email) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [person.sub, person.name, person.email]);
     }

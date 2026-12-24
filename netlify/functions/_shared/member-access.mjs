@@ -1,4 +1,5 @@
 import { getDatabase } from '@netlify/database';
+import { identityAccountDeleted, withConfirmedAccount } from './identity-accounts.mjs';
 import { checkInRows } from '../../../utils/welcome-questionnaire.mjs';
 
 const db = getDatabase();
@@ -24,16 +25,27 @@ export async function withMemberAccess(userId, work, role = 'member') {
   }
 }
 
-export const recordConsent = (query, userId, type, action, name = null) => query(
-  'INSERT INTO member_consent_events (user_id, consent_type, action, recorded_name) VALUES ($1, $2, $3, $4)',
-  [userId, type, action, name],
+export const recordConsent = (query, userId, type, action, name = null, noticeVersion = null) => query(
+  'INSERT INTO member_consent_events (user_id, consent_type, action, recorded_name, notice_version) VALUES ($1, $2, $3, $4, $5)',
+  [userId, type, action, name, noticeVersion],
 );
+
+// Thrown when a login token outlives its deleted account.
+export class AccountDeletedError extends Error {
+  constructor() {
+    super('This account has been deleted.');
+    this.name = 'AccountDeletedError';
+  }
+}
 
 // Creates the profile on first use and keeps the sign-in email in step with
 // Identity, so the team area always knows who the member is. The
 // verification date is only ever copied from Identity, never assumed.
-// Nothing else on an existing profile is changed.
+// Nothing else on an existing profile is changed. A deleted account never gets
+// a new profile, even from a tab or device that is still signed in.
 export async function ensureProfile(user) {
+  const [existing] = await db.sql`SELECT 1 FROM profiles WHERE id = ${user.id}`;
+  if (!existing && await identityAccountDeleted(user.id)) throw new AccountDeletedError();
   const email = String(user.email || '').trim().toLowerCase();
   const accountEmail = email.length >= 3 && email.length <= 254 ? email : null;
   const verifiedAt = user.confirmedAt || null;
@@ -68,24 +80,42 @@ export async function questionnaireStatus(query, userId) {
   };
 }
 
-export const notAllowlistedMessage = 'Your account has the Identity admin role but is not on the database admin allowlist, so member records stay locked. Ask an authorised admin to add your email in Team area → Admin access.';
+export const notAllowlistedMessage = 'Your account has the Identity admin role but is not on the database admin allowlist, its email address is not verified, or an owner still needs to confirm it, so member records stay locked. Ask an owner to check your email in Team area → Admin access.';
 
 // Admin access needs the Identity `admin` role AND a database allowlist entry.
 // An allowlist entry added by email is bound to the Identity user id the first
-// time an Identity admin with that email signs in; after that only the id counts.
+// time an Identity admin with that verified email signs in; after that only the
+// id counts. If the email cannot be shown to be verified, access stays closed.
+//
+// An entry marked owner_confirmation_required (for example a possible typing
+// mistake) cannot be claimed. If an account already uses it, access is held
+// only while a different, unmarked owner exists who can confirm it, so the
+// team can never be locked out completely.
 // Resolves to the allowlist role ('admin' or 'owner') when authorised, else false.
 export async function authoriseAdmin(user) {
   if (!user || !(user.roles || []).includes('admin')) return false;
   const email = (user.email || '').trim().toLowerCase();
   if (email) {
-    await db.sql`
-      UPDATE member_admins SET user_id = ${user.id}, bound_at = NOW()
-      WHERE email = ${email} AND user_id IS NULL
+    const [unclaimed] = await db.sql`
+      SELECT 1 FROM member_admins WHERE email = ${email} AND user_id IS NULL AND NOT owner_confirmation_required
         AND NOT EXISTS (SELECT 1 FROM member_admins WHERE user_id = ${user.id})
     `;
+    const account = unclaimed ? await withConfirmedAccount(user) : null;
+    if (account?.confirmedAt && (account.email || '').trim().toLowerCase() === email) {
+      await db.sql`
+        UPDATE member_admins SET user_id = ${user.id}, bound_at = NOW()
+        WHERE email = ${email} AND user_id IS NULL AND NOT owner_confirmation_required
+          AND NOT EXISTS (SELECT 1 FROM member_admins WHERE user_id = ${user.id})
+      `;
+    }
   }
-  const [entry] = await db.sql`SELECT role FROM member_admins WHERE user_id = ${user.id}`;
-  return entry ? entry.role : false;
+  const [entry] = await db.sql`
+    SELECT role, owner_confirmation_required AND EXISTS (
+      SELECT 1 FROM member_admins o WHERE o.role = 'owner' AND o.user_id IS NOT NULL AND o.user_id <> m.user_id AND NOT o.owner_confirmation_required
+    ) AS held
+    FROM member_admins m WHERE user_id = ${user.id}
+  `;
+  return entry && !entry.held ? entry.role : false;
 }
 
 // Must run inside withMemberAccess(..., 'admin'); RLS only accepts the

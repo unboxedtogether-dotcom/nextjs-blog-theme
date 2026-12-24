@@ -3107,3 +3107,68 @@ body:has(.auth-page) .analytics-consent { inset: auto auto 1rem 1rem; width: min
   visibility: hidden;
   pointer-events: none;
 }
+
+/* My Health Journey: dashboard entry, area charts and their tables */
+.dashboard-wide { grid-column: 1 / -1; }
+.journey-card { --progress-line: #d97a00; border-top: 5px solid var(--brand-blue); scroll-margin-top: 6rem; }
+.journey-card__head { display: grid; gap: 1rem; }
+.journey-card__kicker { color: var(--brand-blue); font-family: var(--font-heading); font-size: .76rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
+.journey-card__head h2 { margin: .35rem 0; font-size: clamp(1.6rem, 5vw, 2.2rem); }
+.journey-card__head p { margin: 0; }
+.journey-card .card-actions { margin: 0; }
+.journey-areas { display: grid; gap: .6rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.journey-areas li { display: grid; grid-template-columns: 1fr auto; gap: .35rem .75rem; align-items: baseline; padding: .8rem .9rem; border: 1px solid var(--brand-grey-200); border-radius: .9rem; }
+.journey-areas__label { color: var(--brand-black); font-weight: 800; }
+.journey-areas strong { color: var(--brand-black); font-family: var(--font-heading); font-size: 1.35rem; }
+.journey-areas strong.is-empty { color: var(--brand-grey); font-family: inherit; font-size: .95rem; }
+.journey-areas em, .category-chart__head em { color: var(--brand-grey); font-size: .6em; font-style: normal; font-weight: 700; }
+.journey-areas__track { grid-column: 1 / -1; height: .5rem; overflow: hidden; border-radius: 999px; background: #eef0f7; }
+.journey-areas__track span { display: block; height: 100%; border-radius: 999px; background: var(--progress-line); }
+.journey-areas small { grid-column: 1 / -1; color: var(--brand-grey); font-size: .85rem; }
+.journey-steps { display: grid; gap: .6rem; margin: 1.25rem 0 0; padding: 0; list-style: none; counter-reset: journey; }
+.journey-steps li { display: grid; grid-template-columns: 2.25rem 1fr; gap: .1rem .8rem; padding: .8rem .9rem; border-radius: .9rem; background: var(--brand-blue-50); counter-increment: journey; }
+.journey-steps li::before { display: grid; grid-row: 1 / 3; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: 50%; color: white; background: var(--brand-blue); font-weight: 900; content: counter(journey); }
+.journey-steps strong { color: var(--brand-black); }
+.journey-steps span { color: var(--brand-charcoal); font-size: .95rem; }
+.journey-card__links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin: .75rem 0 0; }
+.journey-card__links a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--brand-blue); font-weight: 800; text-decoration: underline; }
+.journey-empty-areas { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.journey-empty-areas li { padding: .4rem .8rem; border-radius: 999px; color: var(--brand-charcoal); background: var(--brand-grey-50); font-weight: 700; }
+
+.category-charts { margin-bottom: 1.5rem; }
+.category-charts__grid { display: grid; gap: 1rem; margin-top: 1rem; }
+.category-chart { min-width: 0; }
+.category-chart__head { margin-bottom: .75rem; }
+.category-chart__head h3 { margin: 0; font-size: 1.2rem; }
+.category-chart__head p { margin: .25rem 0 0; }
+.category-chart__head strong { color: var(--brand-black); font-family: var(--font-heading); font-size: 1.6rem; }
+.score-table { margin-top: .5rem; }
+.score-table summary { display: flex; align-items: center; min-height: 2.75rem; color: var(--brand-blue); font-weight: 800; text-decoration: underline; cursor: pointer; }
+.score-table summary::before { margin-right: .5rem; content: '+' / ''; }
+.score-table[open] summary::before { content: '−' / ''; }
+.score-table table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.score-table th, .score-table td { padding: .55rem .4rem; border-bottom: 1px solid var(--brand-grey-200); color: var(--brand-charcoal); text-align: left; vertical-align: baseline; }
+.score-table thead th { color: var(--brand-grey); font-size: .8rem; }
+.score-table .score-change { white-space: normal; }
+.save-note { margin: 0; color: #1c6b3a; font-weight: 800; }
+.save-note:not(:empty) { margin-bottom: 1rem; }
+.bc-consent { margin-top: 1rem; padding: .9rem; border: 1px solid var(--brand-orange); border-radius: .8rem; background: var(--brand-orange-50); }
+
+/* Comfortable touch targets in the member area */
+.dashboard-nav a, .dashboard-nav button { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.progress-chart-panel .review-filters button, .bc-member .bc-chip { min-height: 2.75rem; }
+.checkin-page .ci-clear, .ci-draft .text-button, .week-card__panel .text-button, .week-card__answers summary, .progress-consent-manager summary, .bc-member .text-button:not(.inline), .delete-confirm .text-button { min-height: 2.75rem; }
+.dashboard-page .edu-actions a, .bc-tool-links a, .bc-tool-links button { display: inline-flex; gap: .4rem; align-items: center; min-height: 2.75rem; }
+.ci-title:focus { outline: none; }
+
+@media (min-width: 48rem) {
+  .journey-card__head { grid-template-columns: 1fr auto; align-items: center; gap: 2rem; }
+  .journey-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .journey-areas { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .journey-areas li { grid-template-columns: 1fr; }
+  .category-charts__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.journey-card .dashboard-note { margin-top: 1rem; }
+.bc-member .ci-warning { margin: 0 0 1.25rem; }
+.bc-member .text-button.danger { text-align: left; }
+.bc-member .bc-small a { color: var(--brand-blue); text-decoration: underline; }

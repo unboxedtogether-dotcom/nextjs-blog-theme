@@ -68,8 +68,8 @@ function SettingsContent({ initial, email, welcomeDone }) {
     const response = await fetch('/api/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation }) });
     if (!response.ok) { const data = await response.json().catch(() => ({})); return setStatus({ area: 'delete', loading: false, error: data.error || 'Account deletion could not be completed.', success: '' }); }
     forgetAccount();
-    window.location.href = '/';
-    return undefined;
+    // The login token outlives the account, so this browser is signed out too.
+    return signOutCompletely();
   };
 
   return (
@@ -118,6 +118,7 @@ function SettingsContent({ initial, email, welcomeDone }) {
             <h2 id="settings-privacy">Privacy preferences</h2>
             <p>Your profile picture, profile and answers are private to your account. They are never emailed and are not sent to analytics. Read our <Link href={privacyNoticePath}>Privacy Policy</Link> or contact <a href={`mailto:${privacyContactEmail}`}>{privacyContactEmail}</a>.</p>
             <p className="settings-note">{healthConsentAt ? `Health and wellbeing consent (pages 2 to 4) given on ${longDate(healthConsentAt)}.` : 'You have not given consent for pages 2 to 4 of the welcome questionnaire.'}</p>
+            <p className="settings-note">Your other answers have their own controls: baseline and weekly check-ins in <Link href="/members/progress">My Progress</Link>, and Barcode Challenge answers in <Link href="/members/barcode-challenge#your-answers">My Barcode</Link>. <a href="/api/forms/export?format=json" download>Download all my data</a>.</p>
             {message('privacy')}
             {healthConsentAt && (answerAction === 'health' ? (
               <div className="delete-confirm"><p>This withdraws your consent and permanently deletes your answers on pages 2 to 4. Your page 1 details stay in place.</p><div><button className="member-button danger-button" type="button" disabled={status.loading} onClick={() => deleteAnswers('health')}>Withdraw consent and delete</button><button className="text-button" type="button" onClick={() => setAnswerAction('')}>Cancel</button></div></div>
@@ -138,7 +139,7 @@ function SettingsContent({ initial, email, welcomeDone }) {
 
           <section className="profile-panel danger-panel" id="delete-account" aria-labelledby="settings-delete">
             <h2 id="settings-delete">Delete account</h2>
-            <p>This permanently deletes your profile, profile picture, questionnaire answers, consent records, messages, check-ins, and login. This cannot be undone.</p>
+            <p>This permanently deletes your profile, profile picture, questionnaire answers, check-ins, scores, Barcode Challenge records, consent history, messages and login. This cannot be undone. Payment records and a few other records are kept, as listed in our <Link href="/privacy">Privacy Policy</Link>.</p>
             {message('delete')}
             {!showDelete ? <button className="text-button danger" type="button" onClick={() => setShowDelete(true)}>Request account deletion</button> : (
               <div className="delete-confirm"><label htmlFor="delete-confirmation">Type <strong>DELETE MY ACCOUNT</strong> to confirm</label><input id="delete-confirmation" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} /><div><button className="member-button danger-button" type="button" disabled={status.loading || confirmation !== 'DELETE MY ACCOUNT'} onClick={deleteAccount}>Permanently delete account</button><button className="text-button" type="button" onClick={() => setShowDelete(false)}>Cancel</button></div></div>

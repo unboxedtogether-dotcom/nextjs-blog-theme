@@ -6,13 +6,13 @@ const db = getDatabase();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Log actions that change something, as opposed to views, searches and lists.
 const changeActions = [
-  'add_private_note', 'mark_message_read', 'allowlist_add', 'allowlist_remove', 'allowlist_role', 'set_member_type', 'send_reminder',
+  'add_private_note', 'mark_message_read', 'allowlist_add', 'allowlist_remove', 'allowlist_role', 'allowlist_confirm', 'set_member_type', 'send_reminder',
   'moderate_review', 'delete_review', 'erase_prospect', 'prospect_support_status', 'prospect_withdraw_permission', 'export_member_report', 'export_prospects', 'retry_email',
   'mark_message_unread', 'challenge_testimonial_status', 'challenge_export_aggregate',
 ];
 
 async function listEntries(userId) {
-  const rows = await db.sql`SELECT email, user_id, role, added_by, added_at, bound_at FROM member_admins ORDER BY added_at, email`;
+  const rows = await db.sql`SELECT email, user_id, role, added_by, added_at, bound_at, owner_confirmation_required FROM member_admins ORDER BY added_at, email`;
   return rows.map(({ user_id: boundUserId, ...row }) => ({ ...row, bound: Boolean(boundUserId), isYou: boundUserId === userId }));
 }
 
@@ -81,6 +81,14 @@ export default async function adminAccess(request) {
   if (request.method === 'PATCH') {
     // Only owners can make someone an owner or change an owner back to admin.
     if (callerRole !== 'owner') return Response.json({ error: 'Only owners can change admin and owner roles.' }, { status: 403 });
+    if (body.confirmed === true) {
+      const held = (await listEntries(user.id)).find((item) => item.email === email);
+      if (!held) return Response.json({ error: 'That email is not on the allowlist.' }, { status: 404 });
+      if (held.isYou) return Response.json({ error: 'You cannot confirm your own entry. Ask another owner.' }, { status: 409 });
+      await db.sql`UPDATE member_admins SET owner_confirmation_required = FALSE WHERE email = ${email}`;
+      await withMemberAccess(user.id, (query) => logAdminAccess(query, user.id, null, 'allowlist_confirm', 'member_admins', null, email), 'admin');
+      return Response.json({ entries: await listEntries(user.id) });
+    }
     if (!['admin', 'owner'].includes(body.role)) return Response.json({ error: 'Please choose Admin or Owner.' }, { status: 422 });
     const entry = (await listEntries(user.id)).find((item) => item.email === email);
     if (!entry) return Response.json({ error: 'That email is not on the allowlist.' }, { status: 404 });

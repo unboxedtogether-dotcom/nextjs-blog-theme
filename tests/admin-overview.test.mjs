@@ -50,7 +50,7 @@ describe('team area overview and reminders', () => {
     delete process.env.NETLIFY_DATABASE_URL;
     owner = new pg.Client({ connectionString: url });
     await owner.connect();
-    await owner.query('INSERT INTO member_admins (email, added_by) VALUES ($1, $2)', [admin.email, 'test']);
+    await owner.query('INSERT INTO member_admins (email, user_id, added_by) VALUES ($1, $2, $3)', [admin.email, admin.sub, 'test']);
 
     const load = async (name) => (await import(`../netlify/functions/${name}.mjs`)).default;
     fn = {

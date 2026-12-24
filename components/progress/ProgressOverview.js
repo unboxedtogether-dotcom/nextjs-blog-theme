@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
+import CategoryCharts from './CategoryCharts';
 import ScoreChart, { Change } from './ScoreChart';
+import ScoreTable from './ScoreTable';
 import { describeCheckinAnswers, scoreCategories, scoreDisclaimer } from '../../utils/progress-checkin.mjs';
 import { buildTimeline, periods, weekLabel, weeksInPeriod } from '../../utils/progress-timeline.mjs';
 
@@ -83,14 +85,14 @@ export function AnswerRows({ answers }) {
 
 function NoteForm({ onSave }) {
   const [text, setText] = useState('');
-  const [status, setStatus] = useState({ saving: false, error: '' });
+  const [status, setStatus] = useState({ saving: false, error: '', saved: false });
   const save = async (event) => {
     event.preventDefault();
     setStatus({ saving: true, error: '' });
     try {
       await onSave(text);
       setText('');
-      setStatus({ saving: false, error: '' });
+      setStatus({ saving: false, error: '', saved: true });
     } catch (error) {
       setStatus({ saving: false, error: error.message });
     }
@@ -98,6 +100,7 @@ function NoteForm({ onSave }) {
   return (
     <form className="note-form" onSubmit={save}>
       <textarea className="wq-input wq-textarea" value={text} maxLength={2000} onChange={(event) => setText(event.target.value)} aria-label="Add a note about this week" placeholder="Add a note about this week" />
+      <p className="save-note" role="status">{status.saved && !text ? '✓ Note saved.' : ''}</p>
       {status.error && <p className="onboarding-error" role="alert">{status.error}</p>}
       <button className="member-button secondary" type="submit" disabled={status.saving || !text.trim()}>{status.saving ? 'Saving…' : 'Save note'}</button>
     </form>
@@ -193,8 +196,10 @@ export default function ProgressOverview({ entries, currentWeekNumber, mode = 'm
           </div>
         </div>
         <ScoreChart weeks={visible} baselineScore={timeline.summary.baselineScore} onSelect={select} />
+        <ScoreTable weeks={visible} caption="Overall score over time" />
         <p className="score-disclaimer">{scoreDisclaimer}</p>
       </section>
+      {mode === 'member' && timeline.weeks.length > 0 && <CategoryCharts weeks={timeline.weeks} period={period} />}
       <section className="progress-history" aria-labelledby="history-heading">
         <h2 id="history-heading">Week by week</h2>
         <p className="progress-history__intro">Select a week to see each category, what changed since the previous completed week, and the answers you gave.</p>

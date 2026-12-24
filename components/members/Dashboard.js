@@ -4,7 +4,7 @@ import Layout from '../Layout';
 import MemberAvatar from './MemberAvatar';
 import ProfileEditor, { AvatarControls } from './ProfileEditor';
 import WelcomeFormCard from './WelcomeFormCard';
-import ProgressCard from './ProgressCard';
+import HealthJourneyCard from './HealthJourneyCard';
 import ContactForm from './ContactForm';
 import InterestLinkCard from './InterestLinkCard';
 import { BrandImage } from '../BrandLogo';
@@ -53,6 +53,7 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
           </div>
         </header>
         <nav className="dashboard-nav" aria-label="Dashboard sections">
+          <a href="#my-health-journey">My Health Journey</a>
           <Link href="/members/profile">My Account</Link>
           <Link href="/members/library">My Library</Link>
           <Link href="/members/barcode-challenge">My Barcode</Link>
@@ -63,21 +64,7 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
         </nav>
 
         <div className="dashboard-layout">
-          <section className="dashboard-card" aria-labelledby="dashboard-library"><span>My overview</span><h2 id="dashboard-library">Recently added to My Library</h2>
-            {resources?.items?.length ? <ul>{resources.items.slice(0,3).map((item) => <li key={item.slug}><Link href={item.online?`/members/reader/${item.slug}?version=${item.list[0].version_id}`:'/members/library'}>{item.title}</Link> · {dateLabel(item.list[0].date_added)}</li>)}</ul> : <p>Find guides and practical resources in Library.</p>}
-            <div className="edu-actions"><Link href="/members/library">Open My Library →</Link><Link href="/education">Browse the Library →</Link></div>
-          </section>
-          <section className="dashboard-card my-profile-card" id="my-profile" aria-labelledby="my-profile-heading">
-            <span>My profile</span>
-            <h2 id="my-profile-heading">{editing ? 'Edit my profile' : 'About me'}</h2>
-            {editing ? (
-              <>
-                <AvatarControls name={profile.display_name} version={avatarVersion} onChange={setAvatarVersion} />
-                <ProfileEditor profile={profile} about={about} onCancel={() => setEditing(false)} onSaved={(saved) => { setProfile(saved.profile); setAbout(saved.about); }} />
-              </>
-            ) : <ProfileSummary profile={profile} about={about} onEdit={() => setEditing(true)} />}
-          </section>
-
+          <div id="my-progress" className="dashboard-wide"><HealthJourneyCard progress={initial.progress} /></div>
           <Link className="dashboard-card dashboard-card-primary" href="/members/barcode-challenge">
             <span>My Barcode</span>
             <h2>The 30-Day Barcode Challenge</h2>
@@ -91,8 +78,12 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
             </>}
           </Link>
 
+          <section className="dashboard-card" aria-labelledby="dashboard-library"><span>My overview</span><h2 id="dashboard-library">Recently added to My Library</h2>
+            {resources?.items?.length ? <ul>{resources.items.slice(0,3).map((item) => <li key={item.slug}><Link href={item.online?`/members/reader/${item.slug}?version=${item.list[0].version_id}`:'/members/library'}>{item.title}</Link> · {dateLabel(item.list[0].date_added)}</li>)}</ul> : <p>Find guides and practical resources in Library.</p>}
+            <div className="edu-actions"><Link href="/members/library">Open My Library →</Link><Link href="/education">Browse the Library →</Link></div>
+          </section>
+
           <div id="my-welcome-form"><WelcomeFormCard questionnaire={initial.questionnaire} /></div>
-          <div id="my-progress"><ProgressCard progress={initial.progress} /></div>
 
           <Link className="dashboard-card dashboard-card-primary additive-shortcut" href="/additives">
             <span>Additive search</span>
@@ -100,6 +91,17 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
             <p>Search the full library and see complete Unboxed breakdowns.</p>
             <strong>Open additive search →</strong>
           </Link>
+
+          <section className="dashboard-card my-profile-card" id="my-profile" aria-labelledby="my-profile-heading">
+            <span>My profile</span>
+            <h2 id="my-profile-heading">{editing ? 'Edit my profile' : 'About me'}</h2>
+            {editing ? (
+              <>
+                <AvatarControls name={profile.display_name} version={avatarVersion} onChange={setAvatarVersion} />
+                <ProfileEditor profile={profile} about={about} onCancel={() => setEditing(false)} onSaved={(saved) => { setProfile(saved.profile); setAbout(saved.about); }} />
+              </>
+            ) : <ProfileSummary profile={profile} about={about} onEdit={() => setEditing(true)} />}
+          </section>
 
           <ContactForm email={email} />
 

@@ -1,6 +1,6 @@
-import { loadProgressEntries, progressConsentState } from './progress-store.mjs';
+import { asOwner, isUuid, loadProgressEntries, progressConsentState } from './progress-store.mjs';
 import {
-  ASSESSMENT_NOTICE_VERSION, CHALLENGE_ID, FINAL_FORM_VERSION, INTENTIONS_FORM_VERSION, addDays, cleanFinalAnswers, cleanIntentions,
+  CHALLENGE_ID, FINAL_FORM_VERSION, INTENTIONS_FORM_VERSION, addDays, challengeConsents, cleanFinalAnswers, cleanIntentions,
   effectiveStatus, expectedCompletion, milestoneStates, progressSummary, ukToday, validateStartDate,
 } from '../../../utils/barcode-challenge/schedule.mjs';
 
@@ -65,9 +65,8 @@ export async function loadChallengeState(query, userId) {
   const testimonials = await query('SELECT id, body, display_name, publish_consent, status, created_at FROM challenge_testimonials WHERE user_id = $1 AND challenge_id = $2 ORDER BY created_at DESC', [userId, CHALLENGE_ID]);
   const [downloads] = await query("SELECT COUNT(*)::int AS total FROM challenge_events WHERE user_id = $1 AND challenge_id = $2 AND event_type = 'guide_downloaded'", [userId, CHALLENGE_ID]);
   const progressConsent = await progressConsentState(query, userId);
-  const [assessmentConsent] = await query(`
-    SELECT action FROM member_consent_events WHERE user_id = $1 AND consent_type = 'challenge_assessment' ORDER BY recorded_at DESC LIMIT 1
-  `, [userId]);
+  const assessmentConsent = await challengeConsentState(query, userId, 'final_assessment');
+  const intentionsConsent = await challengeConsentState(query, userId, 'intentions');
 
   const summary = progressSummary(participant, today);
   const final = responses.find((row) => row.response_type === 'final_assessment');
@@ -107,7 +106,11 @@ export async function loadChallengeState(query, userId) {
     }),
     baselineDate: baseline?.baseline_date || null,
     progressConsent: progressConsent.given,
-    assessmentConsent: assessmentConsent?.action === 'given',
+    assessmentConsent: assessmentConsent.current,
+    intentionsConsent: intentionsConsent.current,
+    // Answers saved before this consent was asked for. The member chooses
+    // whether to keep or delete them; nothing is removed for them.
+    intentionsNeedConsent: Boolean(intentions) && !intentionsConsent.given,
     comparison,
     final: final ? { answers: final.answers, submittedAt: final.submitted_at, updatedAt: final.updated_at } : null,
     intentions: intentions ? { answers: intentions.answers, updatedAt: intentions.updated_at } : null,
@@ -136,6 +139,14 @@ export async function enrol(query, userId, source = 'web') {
   `, [userId, CHALLENGE_ID, source === 'app' ? 'app' : 'web']);
   if (rows.length) await logEvent(query, userId, 'enrolled');
   return { created: rows.length > 0 };
+}
+
+// `given`: the latest event is a consent. `current`: it covers today's wording.
+async function challengeConsentState(query, userId, kind) {
+  const { type, version } = challengeConsents[kind];
+  const [latest] = await query('SELECT action, notice_version FROM member_consent_events WHERE user_id = $1 AND consent_type = $2 ORDER BY recorded_at DESC LIMIT 1', [userId, type]);
+  const given = latest?.action === 'given';
+  return { given, current: given && latest.notice_version === version };
 }
 
 async function requireParticipant(query, userId, { allowWithdrawn = false } = {}) {
@@ -182,14 +193,18 @@ export async function complete(query, userId) {
   return { completed: Boolean(updated) };
 }
 
-async function recordAssessmentConsent(query, userId) {
-  const [latest] = await query("SELECT action FROM member_consent_events WHERE user_id = $1 AND consent_type = 'challenge_assessment' ORDER BY recorded_at DESC LIMIT 1", [userId]);
-  if (latest?.action === 'given') return;
+// Answers are only stored with the consent ticked in the same request, for the
+// wording the member was actually shown.
+async function requireChallengeConsent(query, userId, kind, body) {
+  const { type, version } = challengeConsents[kind];
+  if (body.consent !== true) throw new ChallengeError(422, 'Please tick the consent box to save your answers. They are optional.');
+  if (body.noticeVersion !== version) throw new ChallengeError(409, 'The consent wording has been updated. Please reload the page and read it before saving.');
+  if ((await challengeConsentState(query, userId, kind)).current) return;
   const [profile] = await query('SELECT display_name FROM profiles WHERE id = $1', [userId]);
   await query(`
     INSERT INTO member_consent_events (user_id, consent_type, action, recorded_name, notice_version)
-    VALUES ($1, 'challenge_assessment', 'given', $2, $3)
-  `, [userId, profile?.display_name || null, ASSESSMENT_NOTICE_VERSION]);
+    VALUES ($1, $2, 'given', $3, $4)
+  `, [userId, type, profile?.display_name || null, version]);
 }
 
 async function upsertResponse(query, userId, type, version, answers) {
@@ -202,12 +217,12 @@ async function upsertResponse(query, userId, type, version, answers) {
 
 export async function saveFinalAssessment(query, userId, body) {
   const participant = await requireParticipant(query, userId);
-  if (body.consent !== true) throw new ChallengeError(422, 'Please tick the consent box to save your answers. The assessment is optional.');
+  if (body.consent !== true) throw new ChallengeError(422, 'Please tick the consent box to save your answers. They are optional.');
   const summary = progressSummary(participant, ukToday());
   if (!summary.finished30Days && participant.status !== 'completed') throw new ChallengeError(409, 'The final assessment opens on Day 30.');
   const answers = cleanFinalAnswers(body.answers);
   if (!Object.keys(answers).length) throw new ChallengeError(422, 'Please answer at least one question, or skip the assessment.');
-  await recordAssessmentConsent(query, userId);
+  await requireChallengeConsent(query, userId, 'final_assessment', body);
   await upsertResponse(query, userId, 'final_assessment', FINAL_FORM_VERSION, answers);
   await query('UPDATE challenge_participants SET final_assessment_at = COALESCE(final_assessment_at, NOW()), updated_at = NOW() WHERE user_id = $1 AND challenge_id = $2', [userId, CHALLENGE_ID]);
   await logEvent(query, userId, 'final_assessment_submitted');
@@ -216,6 +231,8 @@ export async function saveFinalAssessment(query, userId, body) {
 export async function saveIntentions(query, userId, body) {
   await requireParticipant(query, userId);
   const answers = cleanIntentions(body.answers);
+  if (!Object.keys(answers).length) throw new ChallengeError(422, 'Please answer at least one question, or leave this section blank.');
+  await requireChallengeConsent(query, userId, 'intentions', body);
   await upsertResponse(query, userId, 'intentions', INTENTIONS_FORM_VERSION, answers);
 }
 
@@ -240,4 +257,35 @@ export async function submitTestimonial(query, userId, body) {
 
 export async function withdrawTestimonial(query, userId, id) {
   await query("UPDATE challenge_testimonials SET status = 'withdrawn', publish_consent = FALSE WHERE id = $1 AND user_id = $2", [id, userId]);
+}
+
+// Permanently deletes a member's own Barcode Challenge answers and withdraws
+// the matching consent. Registration, dates, completion and the content-free
+// activity log stay, so the challenge itself carries on. Works after
+// withdrawing from the challenge too. `scope` is one kind of answer, one
+// shared experience ('testimonial' with its id) or 'all'.
+export const challengeEraseScopes = ['intentions', 'final_assessment', 'testimonial', 'all'];
+export function eraseChallengeAnswers(userId, scope, testimonialId = null) {
+  if (!challengeEraseScopes.includes(scope)) throw new ChallengeError(422, 'Choose which answers to delete.');
+  if (scope === 'testimonial' && !isUuid(testimonialId)) throw new ChallengeError(404, 'That entry could not be found.');
+  return asOwner(userId, async (query) => {
+    const erased = [];
+    for (const kind of Object.keys(challengeConsents).filter((item) => scope === item || scope === 'all')) {
+      const removed = await query('DELETE FROM challenge_responses WHERE user_id = $1 AND challenge_id = $2 AND response_type = $3 RETURNING id', [userId, CHALLENGE_ID, kind]);
+      if (removed.length) erased.push(challengeConsents[kind].type);
+      if (kind === 'final_assessment') await query('UPDATE challenge_participants SET final_assessment_at = NULL, updated_at = NOW() WHERE user_id = $1 AND challenge_id = $2 AND final_assessment_at IS NOT NULL', [userId, CHALLENGE_ID]);
+      if ((await challengeConsentState(query, userId, kind)).given) {
+        await query("INSERT INTO member_consent_events (user_id, consent_type, action, notice_version) VALUES ($1, $2, 'withdrawn', $3)", [userId, challengeConsents[kind].type, challengeConsents[kind].version]);
+      }
+    }
+    if (scope === 'testimonial' || scope === 'all') {
+      const removed = await query('DELETE FROM challenge_testimonials WHERE user_id = $1 AND ($2::uuid IS NULL OR id = $2::uuid) RETURNING id', [userId, scope === 'testimonial' ? testimonialId : null]);
+      if (scope === 'testimonial' && !removed.length) throw new ChallengeError(404, 'That entry could not be found.');
+      if (removed.length) erased.push('challenge_testimonial');
+    }
+    for (const type of erased) {
+      await query("INSERT INTO member_record_events (user_id, actor_user_id, actor_role, action, form_type) VALUES ($1, $1, 'member', 'erased', $2)", [userId, type]);
+    }
+    return erased;
+  });
 }

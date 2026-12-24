@@ -36,6 +36,18 @@ export async function loadIdentityAccount(userId) {
   }
 }
 
+// True only when Identity says the account no longer exists. A login token
+// keeps working for up to an hour after its account is deleted. If Identity
+// cannot be reached this is false, so an outage never locks members out.
+export async function identityAccountDeleted(userId) {
+  try {
+    await admin.getUser(userId);
+    return false;
+  } catch (error) {
+    return error?.status === 404;
+  }
+}
+
 // The signed-in user with an up-to-date email and confirmation date. When the
 // full account cannot be fetched, getUser() falls back to the login token,
 // which never carries confirmedAt, so a verified member would look

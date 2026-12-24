@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { TestDatabase } from './support/database.mjs';
+import { TestDatabase, verifyEmail } from './support/database.mjs';
 
 const origin = 'https://membership.test';
 const member = { sub: randomUUID(), email: 'member@membership.test', app_metadata: { roles: ['member'] } };
@@ -31,6 +31,7 @@ before(async () => {
   payments = await import('../netlify/functions/_shared/membership-payment.mjs');
   await store.query('INSERT INTO profiles(id,display_name,account_email) VALUES($1,$2,$3)', [member.sub, 'Member', member.email]);
   await store.query('INSERT INTO member_admins(email,added_by) VALUES($1,$2)', [admin.email, 'test']);
+  await verifyEmail(store, admin);
 });
 
 after(async () => { delete globalThis.netlifyIdentityContext; await database?.stop(); });

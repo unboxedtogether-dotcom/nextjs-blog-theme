@@ -1,6 +1,7 @@
 // Member-facing wording for the welcome questionnaire. Keep text exactly as
 // supplied by Unboxed Together; do not reword questions or options.
 
+export const HEALTH_NOTICE_VERSION = 'health-information-notice-v1';
 export const privacyNoticePath = '/privacy';
 export const privacyContactEmail = 'support@unboxedtogether.com';
 
@@ -48,6 +49,8 @@ export const questionnaireSections = [
       { kind: 'paragraph', text: 'Before completing pages 2 to 4, read the privacy notice linked on page 1. These pages can include health and wellbeing information. They help us understand your starting point and tailor practical support you choose to request.' },
       {
         kind: 'consent',
+        // Change this whenever the wording below changes.
+        version: HEALTH_NOTICE_VERSION,
         heading: 'Explicit consent',
         label: 'I explicitly consent to Unboxed Together collecting, storing and using the information I choose to give on pages 2 to 4 for my member baseline, personal check-ins and any practical support I request. I can withdraw this consent using the privacy contact on page 1. Joining the community does not depend on completing these pages.',
         skipText: 'If you leave the consent box unticked, please skip pages 2 to 4.',

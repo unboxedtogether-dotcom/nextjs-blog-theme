@@ -10,7 +10,7 @@ import { useMemberData } from '../../utils/use-member-data';
 import { scoreCategories, scoreDisclaimer } from '../../utils/progress-checkin.mjs';
 import { shoppingChecklist } from '../../utils/barcode-challenge/content-food.mjs';
 import {
-  CHALLENGE_DAYS, MAX_START_AHEAD_DAYS, MAX_START_BEHIND_DAYS, addDays, encouragement, finalAssessment, finalAssessmentText, intentionQuestions,
+  CHALLENGE_DAYS, MAX_START_AHEAD_DAYS, MAX_START_BEHIND_DAYS, addDays, challengeConsents, encouragement, finalAssessment, finalAssessmentText, intentionQuestions,
 } from '../../utils/barcode-challenge/schedule.mjs';
 import { CAMPAIGN, suggestedStartDate } from '../../utils/barcode-challenge/campaign.mjs';
 
@@ -141,15 +141,49 @@ function Comparison({ data }) {
   );
 }
 
+function ConsentBox({ kind, checked, onChange }) {
+  return (
+    <>
+      <label className="check-row bc-consent">
+        <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+        <span>{challengeConsents[kind].label}</span>
+      </label>
+      <p className="bc-small">Read how we handle this in the <Link href="/privacy#barcode-challenge">Privacy Policy</Link>.</p>
+    </>
+  );
+}
+
+// Deleting always takes a second, explicit press.
+function DeleteAnswers({ scope, id, label, warning, onDeleted }) {
+  const [status, run] = useAction();
+  const [confirming, setConfirming] = useState(false);
+  const remove = async () => {
+    if (await run('delete_answers', { scope, id, confirm: true }, 'Deleted.')) { setConfirming(false); onDeleted?.(); }
+  };
+  if (!confirming) return <button className="text-button danger" type="button" onClick={() => setConfirming(true)}>{label}</button>;
+  return (
+    <div className="delete-confirm" role="group" aria-label={label}>
+      <p>{warning} This cannot be undone.</p>
+      <div>
+        <button className="member-button danger-button" type="button" disabled={Boolean(status.busy)} onClick={remove}>{status.busy ? 'Deleting…' : 'Yes, delete permanently'}</button>
+        <button className="text-button" type="button" onClick={() => setConfirming(false)}>Cancel</button>
+      </div>
+      <Feedback status={status} />
+    </div>
+  );
+}
+
 function Intentions({ data }) {
   const [status, run] = useAction();
   const [answers, setAnswers] = useState(data.intentions?.answers || {});
+  const [consent, setConsent] = useState(data.intentionsConsent);
   const toggle = (key, option) => setAnswers((current) => {
     const list = current[key] || [];
     return { ...current, [key]: list.includes(option) ? list.filter((item) => item !== option) : [...list, option] };
   });
   return (
-    <form onSubmit={(event) => { event.preventDefault(); run('intentions', { answers }, 'Thank you — saved.'); }}>
+    <form onSubmit={(event) => { event.preventDefault(); run('intentions', { answers, consent, noticeVersion: challengeConsents.intentions.version }, 'Thank you — saved.'); }}>
+      {data.intentionsNeedConsent && <p className="ci-warning" role="note">You saved these answers before we asked for separate consent. You can tick the box and save to keep them, or delete them below. The team area does not show them.</p>}
       {intentionQuestions.map((question) => (
         <fieldset key={question.key} className="bc-fieldset">
           <legend>{question.label} <span className="bc-small">(choose any)</span></legend>
@@ -160,8 +194,10 @@ function Intentions({ data }) {
       <textarea id="shopping-changes" rows={2} maxLength={600} value={answers.shoppingChanges || ''} onChange={(event) => setAnswers({ ...answers, shoppingChanges: event.target.value })} />
       <label htmlFor="intentions-note">Anything else you want to note (optional)</label>
       <textarea id="intentions-note" rows={2} maxLength={600} value={answers.note || ''} onChange={(event) => setAnswers({ ...answers, note: event.target.value })} />
+      <ConsentBox kind="intentions" checked={consent} onChange={setConsent} />
       <button className="member-button secondary" type="submit" disabled={Boolean(status.busy)}>{status.busy ? 'Saving…' : 'Save'}</button>
       <Feedback status={status} />
+      {data.intentions && <DeleteAnswers scope="intentions" label="Withdraw consent and delete these answers" warning="This deletes your reasons for taking part. Your challenge carries on." onDeleted={() => { setAnswers({}); setConsent(false); }} />}
     </form>
   );
 }
@@ -171,7 +207,7 @@ function FinalAssessment({ data }) {
   const [answers, setAnswers] = useState(data.final?.answers || {});
   const [consent, setConsent] = useState(data.assessmentConsent);
   return (
-    <form onSubmit={(event) => { event.preventDefault(); run('final_assessment', { answers, consent }, 'Your final assessment is saved. Thank you for sharing honestly.'); }}>
+    <form onSubmit={(event) => { event.preventDefault(); run('final_assessment', { answers, consent, noticeVersion: challengeConsents.final_assessment.version }, 'Your final assessment is saved. Thank you for sharing honestly.'); }}>
       <p>Answer as many or as few as you like. Better, no change and worse are all equally useful answers.</p>
       {finalAssessment.map((question) => (
         <fieldset key={question.key} className="bc-fieldset">
@@ -189,12 +225,10 @@ function FinalAssessment({ data }) {
           <textarea id={`final-${question.key}`} rows={2} maxLength={600} value={answers[question.key] || ''} onChange={(event) => setAnswers({ ...answers, [question.key]: event.target.value })} />
         </div>
       ))}
-      <label className="check-row">
-        <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-        <span>I consent to Unboxed Together storing these answers, which may include information about my health and wellbeing, to show my 30-day summary. Only I and named Unboxed Together staff can see my individual answers; any team reporting is aggregated. I can ask for them to be deleted at any time.</span>
-      </label>
+      <ConsentBox kind="final_assessment" checked={consent} onChange={setConsent} />
       <button className="member-button" type="submit" disabled={Boolean(status.busy)}>{status.busy ? 'Saving…' : data.final ? 'Update my answers' : 'Save my final assessment'}</button>
       <Feedback status={status} />
+      {data.final && <DeleteAnswers scope="final_assessment" label="Withdraw consent and delete my final assessment" warning="This deletes your final assessment answers. If you have completed the challenge, it stays completed." onDeleted={() => { setAnswers({}); setConsent(false); }} />}
     </form>
   );
 }
@@ -210,7 +244,8 @@ function Testimonial({ data }) {
     <>
       <form onSubmit={submit}>
         <label htmlFor="story">Share your experience</label>
-        <textarea id="story" rows={4} minLength={10} maxLength={1500} required value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} />
+        <p className="field-help" id="story-help">Lee and Trisha read this. Please leave out any health details you would rather keep private.</p>
+        <textarea id="story" aria-describedby="story-help" rows={4} minLength={10} maxLength={1500} required value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} />
         <label htmlFor="story-name">Name to show if published (optional, e.g. “Sam, Leeds”)</label>
         <input id="story-name" maxLength={60} value={form.displayName} onChange={(event) => setForm({ ...form, displayName: event.target.value })} />
         <label className="check-row"><input type="checkbox" checked={form.publishConsent} onChange={(event) => setForm({ ...form, publishConsent: event.target.checked })} /><span>You may publish this on the Unboxed Together website. Optional — leave unticked to share privately with the team.</span></label>
@@ -225,6 +260,7 @@ function Testimonial({ data }) {
               <p className="bc-small">{{ submitted: 'Waiting for review', approved: 'Published', declined: 'Not published', withdrawn: 'Withdrawn' }[item.status]} · {item.publish_consent ? 'publication allowed' : 'private'}
                 {item.status !== 'withdrawn' && <button type="button" className="text-button inline" onClick={() => run('withdraw_testimonial', { id: item.id }, 'Withdrawn.')}> Withdraw</button>}
               </p>
+              <DeleteAnswers scope="testimonial" id={item.id} label="Delete this experience" warning="This deletes what you wrote, and removes it from the website if it was published." />
             </li>
           ))}
         </ul>
@@ -243,8 +279,22 @@ function printChecklist() {
   win.print();
 }
 
+// Also shown after withdrawing from the challenge, so answers can always be
+// downloaded and deleted.
+function YourAnswers({ data }) {
+  const saved = [data.intentions && 'your reasons for taking part', data.final && 'your final assessment', data.testimonials.length > 0 && 'the experiences you shared'].filter(Boolean);
+  return (
+    <section className="dashboard-card" id="your-answers" aria-labelledby="your-answers-heading">
+      <h2 id="your-answers-heading">Your answers and privacy</h2>
+      <p>{saved.length ? `Saved for this challenge: ${saved.join(', ')}.` : 'You have no optional answers saved for this challenge.'} Your baseline and weekly check-ins are kept separately in <Link href="/members/progress">My Progress</Link>, where you can delete them.</p>
+      <p><a href="/api/forms/export?format=json" download>Download all my data</a></p>
+      {saved.length > 0 && <DeleteAnswers scope="all" label="Delete all my Barcode Challenge answers" warning={`This deletes ${saved.join(', ')} and withdraws your consent for them. Your registration and dates stay.`} onDeleted={() => window.location.reload()} />}
+    </section>
+  );
+}
+
 function ChallengeDashboard() {
-  const { data, loading, error, act } = useChallenge();
+  const { data, loading, error } = useChallenge();
   const [status, run] = useAction();
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
@@ -253,6 +303,7 @@ function ChallengeDashboard() {
   if (!data?.enrolled || data.participant.status === 'withdrawn') {
     const withdrawn = data?.participant?.status === 'withdrawn';
     return (
+      <>
       <section className="profile-panel">
         <h2>{withdrawn ? 'You withdrew from the challenge' : 'You have not joined the challenge yet'}</h2>
         <p>{withdrawn ? 'Your earlier records are kept. Rejoin whenever you like.' : `Joining is free and unlocks the printable guide. We start together on ${CAMPAIGN.launchLabel}, or you can choose your own date.`}</p>
@@ -262,6 +313,8 @@ function ChallengeDashboard() {
           <Link className="member-button secondary" href="/barcode-challenge">Read about the challenge</Link>
         </div>
       </section>
+      {withdrawn && <YourAnswers data={data} />}
+      </>
     );
   }
 
@@ -369,14 +422,17 @@ function ChallengeDashboard() {
 
       <section className="dashboard-card" aria-labelledby="withdraw-heading">
         <h2 id="withdraw-heading">Taking a break?</h2>
-        <p>You can withdraw at any time. Your guide downloads and dates are kept so you can rejoin later. To delete your wellbeing answers, use <Link href="/members/progress">My progress</Link> or <Link href="/members/profile">Account settings</Link>.</p>
+        <p>You can withdraw at any time. Your guide downloads, dates and saved answers are kept so you can rejoin later, unless you delete your answers below.</p>
+        <Feedback status={status} />
         {confirmWithdraw ? (
           <div className="button-row">
-            <button className="member-button secondary" type="button" onClick={async () => { await act('withdraw', { confirm: true }); setConfirmWithdraw(false); }}>Yes, withdraw me</button>
+            <button className="member-button secondary" type="button" disabled={Boolean(status.busy)} onClick={async () => { if (await run('withdraw', { confirm: true }, 'You have withdrawn from the challenge.')) setConfirmWithdraw(false); }}>Yes, withdraw me</button>
             <button className="text-button inline" type="button" onClick={() => setConfirmWithdraw(false)}>Cancel</button>
           </div>
         ) : <button className="text-button danger" type="button" onClick={() => setConfirmWithdraw(true)}>Withdraw from the challenge</button>}
       </section>
+
+      <YourAnswers data={data} />
     </div>
   );
 }

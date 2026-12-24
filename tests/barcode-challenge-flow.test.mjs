@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { TestDatabase } from './support/database.mjs';
+import { TestDatabase, verifyEmail } from './support/database.mjs';
 
 const origin = 'https://challenge.test';
 const memberA = { sub: randomUUID(), email: 'a@challenge.test', name: 'Challenge Member A', roles: ['member'] };
@@ -52,6 +52,7 @@ describe('barcode challenge and local food network', () => {
     owner = new pg.Client({ connectionString: url });
     await owner.connect();
     await owner.query('INSERT INTO member_admins (email, added_by) VALUES ($1, $2)', [admin.email, 'test']);
+    await verifyEmail(owner, admin);
     [{ today }] = (await owner.query("SELECT to_char(timezone('Europe/London', NOW()), 'YYYY-MM-DD') AS today")).rows;
     const load = async (name) => (await import(`../netlify/functions/${name}.mjs`)).default;
     fn = {

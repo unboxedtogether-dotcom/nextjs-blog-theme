@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { TestDatabase } from './support/database.mjs';
+import { TestDatabase, verifyEmail } from './support/database.mjs';
 
 const origin = 'https://isolation.test';
 
@@ -207,6 +207,7 @@ describe('member account isolation', () => {
     assert.deepEqual(await flags(roleOnlyAdmin), [false, false], 'the role alone is not enough');
     const listed = { sub: randomUUID(), email: 'listed-admin@isolation.test', name: 'Listed Admin', roles: ['admin'] };
     await owner.query("INSERT INTO member_admins (email, added_by) VALUES ($1, 'test')", [listed.email]);
+    await verifyEmail(owner, listed);
     assert.deepEqual(await flags(listed), [true, true]);
     assert.deepEqual(await flags({ ...listed, roles: ['member'] }), [false, false], 'the list alone is not enough');
     await owner.query('DELETE FROM member_admins WHERE email = $1', [listed.email]);

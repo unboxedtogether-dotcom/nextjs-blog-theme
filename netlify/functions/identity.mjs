@@ -12,7 +12,7 @@ async function withAllowlistedAdminRole(user) {
   const email = (user.email || '').trim().toLowerCase();
   const roles = user.appMetadata?.roles || [];
   if (!email || !user.confirmedAt || roles.includes('admin')) return null;
-  const rows = await db.sql`SELECT 1 FROM member_admins WHERE email = ${email} AND (user_id IS NULL OR user_id = ${user.id})`;
+  const rows = await db.sql`SELECT 1 FROM member_admins WHERE email = ${email} AND ((user_id IS NULL AND NOT owner_confirmation_required) OR user_id = ${user.id})`;
   if (!rows.length) return null;
   return { ...user, appMetadata: { ...user.appMetadata, roles: [...new Set([...roles, 'member', 'admin'])] } };
 }

@@ -9,7 +9,23 @@ export const CHALLENGE_NAME = 'The 30-Day Barcode Challenge';
 export const CHALLENGE_DAYS = 30;
 export const FINAL_FORM_VERSION = 'final-v1';
 export const INTENTIONS_FORM_VERSION = 'intentions-v1';
-export const ASSESSMENT_NOTICE_VERSION = 'challenge-assessment-notice-v1';
+
+// Explicit consent for each set of optional answers. The wording and its
+// version live together: change the version whenever the wording changes, so
+// the consent history always shows which text a member agreed to.
+const consentEnding = 'Only I and named Unboxed Together staff can see my individual answers. This is optional and separate from joining the challenge. I can withdraw this consent and delete these answers on this page at any time.';
+export const challengeConsents = {
+  intentions: {
+    type: 'challenge_intentions',
+    version: 'challenge-intentions-notice-v1',
+    label: `I explicitly consent to Unboxed Together storing these answers, which may include information about my health and wellbeing, so I can look back on why I took part. ${consentEnding}`,
+  },
+  final_assessment: {
+    type: 'challenge_assessment',
+    version: 'challenge-assessment-notice-v2',
+    label: `I explicitly consent to Unboxed Together storing these answers, which may include information about my health and wellbeing, to show my 30-day summary. Any team reporting is aggregated. ${consentEnding}`,
+  },
+};
 // How far ahead a member may schedule their start.
 export const MAX_START_AHEAD_DAYS = 180;
 // How far back a start date may be set (for someone who started on paper).

@@ -1,4 +1,5 @@
 import { getUser, verifyRequestOrigin } from '@netlify/identity';
+import { privateHandler } from './_shared/private-handler.mjs';
 import { ensureProfile, withMemberAccess } from './_shared/member-access.mjs';
 import {
   ProgressError, addMemberNote, eraseProgressRecords, giveProgressConsent, loadProgressState, saveCheckin, saveDraft,
@@ -8,7 +9,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 // Baseline, weekly check-ins and progress for the signed-in member only. The
 // member id always comes from the verified Identity session, never the request.
-export default async function progress(request) {
+async function progress(request) {
   const user = await getUser();
   if (!user) return Response.json({ error: 'Please log in to continue.' }, { status: 401 });
   await ensureProfile(user);
@@ -52,5 +53,7 @@ export default async function progress(request) {
     throw error;
   }
 }
+
+export default privateHandler('Progress', progress);
 
 export const config = { path: '/api/progress' };
