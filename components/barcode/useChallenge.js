@@ -18,7 +18,7 @@ async function call(method, body) {
   let response = await fetch('/api/barcode-challenge', options);
   if (response.status === 401 && await identity.refreshSession().catch(() => null)) response = await fetch('/api/barcode-challenge', options);
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status, need: data.need });
   return data;
 }
 
@@ -45,7 +45,7 @@ export function ChallengeProvider({ children }) {
     if (action === 'enrol') clearChallengeIntent();
     // Keeps the site-wide registration status (banner, menus) in step.
     const participant = result.state?.enrolled ? result.state.participant : null;
-    updateMember({ challenge: participant && participant.status !== 'withdrawn' ? { status: participant.status, startDate: participant.startDate || null } : null });
+    updateMember({ challenge: participant ? { status: participant.status, startDate: participant.startDate || null } : null });
     return result.state;
   }, [userId, updateMember]);
 

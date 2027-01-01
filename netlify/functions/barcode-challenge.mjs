@@ -1,13 +1,12 @@
 import { getUser, verifyRequestOrigin } from '@netlify/identity';
 import { privateHandler } from './_shared/private-handler.mjs';
 import { ensureProfile, withMemberAccess } from './_shared/member-access.mjs';
+import { isVerified, privateHeaders as noStore, refuse } from './_shared/access.mjs';
 import { isUuid } from './_shared/progress-store.mjs';
 import {
   ChallengeError, complete, enrol, eraseChallengeAnswers, loadChallengeState, saveFinalAssessment, saveIntentions, setReminders, setStartDate,
   submitTestimonial, withdraw, withdrawTestimonial,
 } from './_shared/challenge-store.mjs';
-
-const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
 
 // The signed-in member's own Barcode Challenge record. The member id always
 // comes from the verified Identity session, never from the request body.
@@ -19,9 +18,12 @@ async function barcodeChallenge(request) {
   if (request.method === 'GET') {
     return Response.json(await withMemberAccess(user.id, (query) => loadChallengeState(query, user.id)), { headers: noStore });
   }
-  if (request.method !== 'POST') return Response.json({ error: 'Method not allowed.' }, { status: 405 });
+  if (request.method !== 'POST') return Response.json({ error: 'Method not allowed.' }, { status: 405, headers: noStore });
   verifyRequestOrigin(request);
   const body = await request.json().catch(() => ({}));
+  // Joining needs a confirmed email address. Leaving the challenge, deleting
+  // answers and everything else about an existing record never does.
+  if (body.action === 'enrol' && !await isVerified(user)) return refuse('verify_email').response;
 
   try {
     if (body.action === 'delete_answers') {

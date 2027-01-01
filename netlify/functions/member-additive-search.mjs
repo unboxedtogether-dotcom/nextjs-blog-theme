@@ -1,4 +1,4 @@
-import { getUser } from '@netlify/identity';
+import { privateHeaders as headers, requireVerifiedMember } from './_shared/access.mjs';
 import { parseAdditiveQuery, searchAdditives } from './_shared/additive-query.mjs';
 
 const memberFields = (row) => ({
@@ -26,26 +26,21 @@ export default async function memberAdditiveSearch(request) {
     return Response.json({ error: 'Method not allowed' }, { status: 405, headers: { Allow: 'GET' } });
   }
 
-  const user = await getUser();
-  if (!user) {
-    return Response.json(
-      { error: 'Create a free account or log in to view full additive records.' },
-      { status: 401, headers: { 'Cache-Control': 'private, no-store' } },
-    );
-  }
+  const access = await requireVerifiedMember();
+  if (access.response) return access.response;
 
   const query = parseAdditiveQuery(request);
-  if (!query) return Response.json({ results: [], authenticated: true }, { headers: { 'Cache-Control': 'private, no-store' } });
+  if (!query) return Response.json({ results: [], authenticated: true }, { headers });
 
   try {
     const rows = await searchAdditives(query, 8);
     return Response.json(
       { results: rows.map(memberFields), authenticated: true },
-      { headers: { 'Cache-Control': 'private, no-store' } },
+      { headers },
     );
   } catch (error) {
     console.error('Member additive search failed', error);
-    return Response.json({ error: 'The additive library is temporarily unavailable.' }, { status: 500 });
+    return Response.json({ error: 'The additive library is temporarily unavailable.' }, { status: 500, headers });
   }
 }
 

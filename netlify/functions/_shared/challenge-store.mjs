@@ -1,8 +1,9 @@
 import { asOwner, isUuid, loadProgressEntries, progressConsentState } from './progress-store.mjs';
 import {
-  CHALLENGE_ID, FINAL_FORM_VERSION, INTENTIONS_FORM_VERSION, addDays, challengeConsents, cleanFinalAnswers, cleanIntentions,
+  CHALLENGE_ID, FINAL_FORM_VERSION, INTENTIONS_FORM_VERSION, addDays, challengeConsents,
   effectiveStatus, expectedCompletion, milestoneStates, progressSummary, ukToday, validateStartDate,
 } from '../../../utils/barcode-challenge/schedule.mjs';
+import { cleanFinalAnswers, cleanIntentions, finalAssessment, finalAssessmentText, intentionQuestions } from './challenge-content/assessment.mjs';
 
 export class ChallengeError extends Error {
   constructor(status, message) {
@@ -115,11 +116,15 @@ export async function loadChallengeState(query, userId) {
     final: final ? { answers: final.answers, submittedAt: final.submitted_at, updatedAt: final.updated_at } : null,
     intentions: intentions ? { answers: intentions.answers, updatedAt: intentions.updated_at } : null,
     testimonials,
+    // Question wording travels with the record so it is never in a public page
+    // script. A withdrawn member still sees, exports and deletes their answers.
+    assessment: participant.status === 'withdrawn' ? null : { questions: finalAssessment, text: finalAssessmentText, intentions: intentionQuestions },
   };
 }
 
 // Joining is idempotent: a second request (or a second download) returns the
-// existing record. Withdrawn members who join again are re-activated.
+// existing record. Withdrawn members who join again are re-activated where they
+// left off: dates, answers and an earned completion are all kept.
 export async function enrol(query, userId, source = 'web') {
   const challenge = await loadChallenge(query);
   const existing = await loadParticipant(query, userId);
@@ -127,7 +132,7 @@ export async function enrol(query, userId, source = 'web') {
   if (!challenge.is_open && !existing) throw new ChallengeError(403, 'The challenge is not open for new participants at the moment.');
   if (existing) {
     await query(`
-      UPDATE challenge_participants SET status = CASE WHEN start_date IS NULL THEN 'registered' ELSE 'scheduled' END,
+      UPDATE challenge_participants SET status = CASE WHEN completed_at IS NOT NULL THEN 'completed' WHEN start_date IS NULL THEN 'registered' ELSE 'scheduled' END,
         withdrawn_at = NULL, updated_at = NOW() WHERE user_id = $1 AND challenge_id = $2
     `, [userId, CHALLENGE_ID]);
     await logEvent(query, userId, 'rejoined');

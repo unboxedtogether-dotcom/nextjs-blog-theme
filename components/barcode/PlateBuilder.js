@@ -1,36 +1,18 @@
 import { useMemo, useState } from 'react';
-import { plateGroups, vegetarianProteins } from '../../utils/barcode-challenge/content-food.mjs';
-
-const cookProtein = {
-  Beef: 'pan-fried or slow-cooked beef', Chicken: 'roast or pan-fried chicken', Fish: 'baked fish', Eggs: 'two eggs, fried or scrambled',
-  Beans: 'warm beans in tomato sauce', Lentils: 'a simple lentil stew', 'Natural dairy': 'plain yoghurt or a little cheese', 'Tofu or other plant protein': 'crispy pan-fried tofu',
-};
-const cookFuel = {
-  Potatoes: 'potatoes roasted or boiled with their skins on', Rice: 'rice', Oats: 'porridge oats', 'Sweet potatoes': 'baked sweet potato',
-  'Sourdough bread': 'a slice of sourdough', Pasta: 'pasta', 'Other grains': 'a wholegrain such as barley or bulgur wheat',
-};
-const cookColour = {
-  Carrots: 'carrots', Cabbage: 'shredded cabbage', Broccoli: 'steamed broccoli', Peas: 'peas', Spinach: 'wilted spinach',
-  'Seasonal vegetables': 'whatever vegetables are in season', Fruit: 'fruit on the side',
-};
-const cookFat = {
-  'Extra virgin olive oil': 'a drizzle of extra virgin olive oil', 'Nuts and seeds': 'a sprinkle of nuts or seeds', Avocado: 'some sliced avocado',
-  'A little butter or ghee': 'a little butter or ghee',
-};
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-export default function PlateBuilder() {
+export default function PlateBuilder({ groups: plateGroups, vegetarianProteins, cook }) {
   const [choice, setChoice] = useState({});
   const [vegetarian, setVegetarian] = useState(false);
   const groups = useMemo(() => plateGroups.map((group) => (group.key === 'protein' && vegetarian
-    ? { ...group, options: group.options.filter((option) => vegetarianProteins.includes(option)) } : group)), [vegetarian]);
+    ? { ...group, options: group.options.filter((option) => vegetarianProteins.includes(option)) } : group)), [vegetarian, plateGroups, vegetarianProteins]);
 
   const choose = (key, value) => setChoice((current) => ({ ...current, [key]: current[key] === value ? undefined : value }));
   const surprise = () => setChoice(Object.fromEntries(groups.map((group) => [group.key, pick(group.options)])));
   const complete = ['protein', 'fuel', 'colour'].every((key) => choice[key]);
   const idea = complete
-    ? `Try ${cookProtein[choice.protein]} with ${cookFuel[choice.fuel]} and ${cookColour[choice.colour]}${choice.fat ? `, finished with ${cookFat[choice.fat]}` : ''}${choice.drink ? `. Drink: ${choice.drink.toLowerCase()}.` : '.'}`
+    ? `Try ${cook.protein[choice.protein]} with ${cook.fuel[choice.fuel]} and ${cook.colour[choice.colour]}${choice.fat ? `, finished with ${cook.fat[choice.fat]}` : ''}${choice.drink ? `. Drink: ${choice.drink.toLowerCase()}.` : '.'}`
     : '';
 
   return (

@@ -38,7 +38,10 @@ describe('journey privacy', () => {
   let localDb;
   let db;
   let fn;
-  const challenge = (who, action, extra = {}) => call(fn.challenge, who, 'POST', '/api/barcode-challenge', { action, ...extra });
+  const challenge = async (who, action, extra = {}) => {
+    if (action === 'enrol') await verifyEmail(db, who); // only confirmed members can join
+    return call(fn.challenge, who, 'POST', '/api/barcode-challenge', { action, ...extra });
+  };
   const consented = (kind, answers) => ({ answers, consent: true, noticeVersion: challengeConsents[kind].version });
   const count = async (table, who, where = '') => (await db.query(`SELECT count(*)::int AS n FROM ${table} WHERE user_id = $1 ${where}`, [who.sub])).rows[0].n;
   const consentLog = async (who, type) => (await db.query('SELECT action, notice_version FROM member_consent_events WHERE user_id = $1 AND consent_type = $2 ORDER BY recorded_at', [who.sub, type])).rows;
@@ -266,7 +269,7 @@ test('member pages are never measured by analytics', () => {
   const pages = readdirSync(new URL('../pages/members/', import.meta.url)).filter((name) => name.endsWith('.js')).map((name) => name.replace('.js', '').replace('index', ''));
   for (const page of [...pages.map((name) => `/members/${name}`), '/members/forms?id=1', '/onboarding']) assert.equal(pagePath(page), null, page);
   // The health pages and the code behind them never call analytics with answers or scores.
-  for (const file of ['components/members/HealthJourneyCard.js', 'components/progress/CategoryCharts.js', 'components/progress/ScoreTable.js', 'components/progress/ProgressPage.js', 'components/progress/CheckInForm.js', 'pages/members/barcode-challenge.js']) {
+  for (const file of ['components/members/HealthJourneyCard.js', 'components/progress/CategoryCharts.js', 'components/progress/ScoreTable.js', 'components/progress/ProgressPage.js', 'components/progress/CheckInForm.js', 'pages/members/barcode-challenge/index.js']) {
     assert.ok(!/analytics/.test(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')), file);
   }
 });

@@ -7,6 +7,7 @@ import { authoriseAdmin, ensureProfile, questionnaireStatus, recordConsent, with
 import { resolveMemberType } from '../../utils/member-types.mjs';
 import { appendWelcomeHistory, loadProgressState } from './_shared/progress-store.mjs';
 import { buildTimeline, latestCategoryScores } from '../../utils/progress-timeline.mjs';
+import { effectiveStatus, ukToday } from '../../utils/barcode-challenge/schedule.mjs';
 import { attributeRegistration } from './_shared/referrals.mjs';
 
 const db = getDatabase();
@@ -99,7 +100,8 @@ async function memberData(request) {
         // Lets every page show "You're registered" instead of asking again.
         (await query("SELECT status, start_date::text AS start_date FROM challenge_participants WHERE user_id = $1 AND challenge_id = 'barcode-30'", [user.id]))[0],
       ]);
-      const challengeStatus = challenge && challenge.status !== 'withdrawn' ? { status: challenge.status, startDate: challenge.start_date || null } : null;
+      // `withdrawn` is included so pages can offer to rejoin; it unlocks nothing.
+      const challengeStatus = challenge ? { status: effectiveStatus(challenge, ukToday()), startDate: challenge.start_date || null } : null;
       // Shown only to people the admin endpoints would accept, not to everyone with the role.
       const isAdmin = Boolean(await authoriseAdmin(user));
       return Response.json({ displayName: profile?.display_name || '', avatarUpdatedAt: profile?.avatar_updated_at || null, isAdmin, challenge: challengeStatus }, { headers: { 'Cache-Control': 'no-store' } });

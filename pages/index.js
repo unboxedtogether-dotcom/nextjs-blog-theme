@@ -30,8 +30,8 @@ const explore = [
   {
     icon: 'barcode', status: `Starts ${CAMPAIGN.launchLabel}`, live: true,
     title: 'The 30-Day Barcode Challenge',
-    text: `Our January campaign. Register free now, get the Barcode Challenge Free Information Guide and start together on ${CAMPAIGN.launchLabel}.`,
-    href: '/barcode-challenge', cta: 'Register for the challenge',
+    text: `Our January campaign. Create your free account, join the challenge to unlock your complete guide and tools, and start together on ${CAMPAIGN.launchLabel}.`,
+    href: '/barcode-challenge', cta: 'Explore the challenge',
   },
   {
     icon: 'database', status: 'Available now', live: true,
@@ -69,13 +69,13 @@ const availableNow = [
   'Your personal wellbeing dashboard.',
   'Weekly check-ins on sleep, mood, energy, focus, food habits and movement.',
   'Progress scores and a private record of your journey, week by week.',
+  'The free 30-Day Barcode Challenge, with its full guide, lessons and tools once you join it.',
   'Your welcome questionnaire, which you can review and update at any time.',
   'Invite friends to discover Unboxed Together.',
   'Opportunities to help shape the upcoming Unboxed Together app.',
 ];
 
 const comingSoon = [
-  'The 30-Day Barcode Challenge, inside your dashboard.',
   'A food journal and drink tracking.',
   'Group discussions and community activities.',
   'Connecting your account with the Unboxed Together app.',

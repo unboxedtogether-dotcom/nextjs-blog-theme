@@ -55,13 +55,13 @@ export default function ProgressPage({ initial, preview = false, notice = null }
       <Head><meta name="robots" content="noindex, nofollow" /></Head>
       <div className="member-page progress-page">
         <header className="member-hero compact">
-          <p className="member-kicker">My Health Journey · Private to you</p>
-          <h1>My Progress</h1>
+          <p className="member-kicker">My progress · Private to you</p>
+          <h1>My Health Journey</h1>
           <p>Your weekly scores out of 100, built from your own answers. Higher scores mean you reported better wellbeing or more consistent habits that week.</p>
         </header>
         <nav className="dashboard-nav" aria-label="Member sections">
           <Link href="/members">Dashboard</Link>
-          <Link href="/members/progress" className="is-active" aria-current="page">My Progress</Link>
+          <Link href="/members/progress" className="is-active" aria-current="page">My Health Journey</Link>
           <Link href="/members/forms">My forms &amp; assessments</Link>
         </nav>
         <p className="save-note" role="status">{erased ? '✓ Your consent has been withdrawn and your progress records have been deleted.' : ''}</p>

@@ -174,8 +174,10 @@ export async function searchFood(rawQuery, type = 'all', limit = 40) {
 const additiveColumns = `ual_id, e_number, additive_name, category, food_function, risk_indicator, attention_level, found_in,
   peak_exposure, processing, typical_clearance, adi, evidence_suggests, stacking_factors, who_should_be_aware,
   natural_alternatives, uk_regulatory_status, sources, unboxed_view, evidence_strength, research_status,
-  source_url_uk_list, source_url_fsa, source_url_efsa, last_reviewed, evidence_notes`;
+  source_url_uk_list, source_url_fsa, source_url_efsa, last_reviewed`;
 
+// evidence_notes holds editorial to-do notes, so like an ingredient's internal
+// notes it stays in the team area.
 export async function getAdditive(slug) {
   const records = await loadFoodRecords();
   const match = records.find((record) => record.type === 'additive' && record.slug === slug);
@@ -196,10 +198,23 @@ export async function getIngredient(slug) {
   return { ...publicRow, related: related.map((item) => ({ id: item.ingredient_id, slug: item.slug, name: item.ingredient_name })) };
 }
 
-// The summary a visitor without an account sees: the same fields as a search card.
+// What a visitor without an account sees: the search card fields plus the
+// safety facts nobody should have to register for, word for word as recorded.
+async function essentialSafety(type, id) {
+  const [row] = type === 'additive'
+    ? await db.sql`SELECT uk_regulatory_status, who_should_be_aware FROM additives WHERE ual_id = ${id} AND publish_ready = TRUE`
+    : await db.sql`SELECT allergy_intolerance_concerns, gluten_relevance, who_should_be_aware FROM ingredients WHERE ingredient_id = ${id} AND publish_ready = TRUE`;
+  return [
+    ['UK regulatory status', row?.uk_regulatory_status],
+    ['Allergies and intolerances', row?.allergy_intolerance_concerns],
+    ['Gluten', row?.gluten_relevance],
+    ['Who may want to be aware', row?.who_should_be_aware],
+  ].filter(([, value]) => value).map(([label, value]) => ({ label, value }));
+}
+
 export async function getPreview(type, slug) {
   const records = await loadFoodRecords();
   const record = records.find((item) => item.type === type && item.slug === slug);
   if (!record) return null;
-  return { type: record.type, slug: record.slug, id: record.id, name: record.name, eNumber: record.eNumber || null, category: record.category, summary: record.summary, keyInfo: record.keyInfo };
+  return { type: record.type, slug: record.slug, id: record.id, name: record.name, eNumber: record.eNumber || null, category: record.category, summary: record.summary, keyInfo: record.keyInfo, safety: await essentialSafety(type, record.id) };
 }

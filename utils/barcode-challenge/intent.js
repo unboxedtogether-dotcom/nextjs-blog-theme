@@ -21,5 +21,8 @@ export function hasChallengeIntent() {
 export function clearChallengeIntent() {
   try { window.localStorage.removeItem(KEY); } catch { /* ignore */ }
 }
+// True for a ?next= address that belongs to the challenge, so joining from any
+// of its pages returns here even when the join button itself was not pressed.
+export const isChallengeReturn = (path = '') => /^\/(?:members\/)?barcode-challenge(?:[/?#]|$)/.test(path);
 export const challengeSignupHref = `/signup?next=${encodeURIComponent(CHALLENGE_RETURN)}`;
 export const challengeLoginHref = `/login?next=${encodeURIComponent(CHALLENGE_RETURN)}`;

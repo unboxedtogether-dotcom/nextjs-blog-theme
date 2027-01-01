@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { TestDatabase } from './support/database.mjs';
+import { TestDatabase, verifyEmail } from './support/database.mjs';
 import { planIngredientImport } from '../netlify/functions/_shared/ingredient-library.mjs';
 
 const origin = 'https://food.test';
@@ -64,6 +64,7 @@ describe('food database', () => {
     owner = new pg.Client({ connectionString: url });
     await owner.connect();
     await owner.query("INSERT INTO member_admins (email, user_id, added_by, role) VALUES ($1, $2, 'test', 'admin')", [admin.email, admin.sub]);
+    await verifyEmail(owner, member);
   });
 
   after(async () => {
@@ -154,9 +155,13 @@ describe('food database', () => {
     const additive = await call(fn.record, member, 'GET', '/api/food/record?type=additive&slug=e102-tartrazine');
     assert.equal(additive.body.type, 'additive');
     const stored = await one("SELECT * FROM additives WHERE e_number = 'E102'");
-    for (const field of ['evidence_suggests', 'peak_exposure', 'typical_clearance', 'adi', 'stacking_factors', 'natural_alternatives', 'uk_regulatory_status', 'unboxed_view', 'evidence_strength', 'research_status', 'evidence_notes', 'source_url_efsa']) {
+    for (const field of ['evidence_suggests', 'peak_exposure', 'typical_clearance', 'adi', 'stacking_factors', 'natural_alternatives', 'uk_regulatory_status', 'unboxed_view', 'evidence_strength', 'research_status', 'source_url_efsa']) {
       assert.equal(additive.body.record[field], stored[field], field);
     }
+
+    assert.equal(additive.body.record.evidence_notes, undefined, 'editorial notes are team-only');
+    assert.deepEqual(guest.body.preview.safety.map((item) => item.value), [stored.uk_regulatory_status, stored.who_should_be_aware], 'safety facts are public, as recorded');
+    for (const field of ['evidence_suggests', 'unboxed_view', 'stacking_factors', 'evidence_notes']) assert.ok(!guest.text.includes(stored[field]), `${field} is not sent to visitors`);
 
     const ingredient = await call(fn.record, member, 'GET', '/api/food/record?type=ingredient&slug=roasted-barley');
     assert.equal(ingredient.body.type, 'ingredient');

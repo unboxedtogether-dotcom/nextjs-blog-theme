@@ -2,8 +2,9 @@ import { getUser, verifyRequestOrigin } from '@netlify/identity';
 import { authoriseAdmin, logAdminAccess, notAllowlistedMessage, withMemberAccess } from './_shared/member-access.mjs';
 import { loadProgressEntries } from './_shared/progress-store.mjs';
 import {
-  CHALLENGE_ID, MIN_GROUP_SIZE, addDays, effectiveStatus, finalAssessment, milestoneStates, progressSummary, suppress, ukToday,
+  CHALLENGE_ID, MIN_GROUP_SIZE, addDays, effectiveStatus, milestoneStates, progressSummary, suppress, ukToday,
 } from '../../utils/barcode-challenge/schedule.mjs';
+import { finalAssessment } from './_shared/challenge-content/assessment.mjs';
 import { scoreCategories } from '../../utils/progress-checkin.mjs';
 
 // Barcode Challenge management. Figures are aggregated; any group smaller

@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { getUser } from '@netlify/identity';
-import { ensureProfile, withMemberAccess } from './_shared/member-access.mjs';
+import { privateHeaders, requireParticipant } from './_shared/access.mjs';
+import { withMemberAccess } from './_shared/member-access.mjs';
 import { loadChallenge, loadParticipant, logEvent } from './_shared/challenge-store.mjs';
 import { CHALLENGE_ID } from '../../utils/barcode-challenge/schedule.mjs';
 import { addFreeChallengeGuide, FREE_GUIDE } from './_shared/education.mjs';
@@ -12,7 +12,6 @@ import { addFreeChallengeGuide, FREE_GUIDE } from './_shared/education.mjs';
 // the server for a signed-in participant only; the guide images live outside
 // /public (see netlify.toml included_files), so there is no public URL to share.
 
-const noStore = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff' };
 const A4 = [595.28, 841.89];
 const guideFiles = ['barcode-guide-front.png', 'barcode-guide-back.png'];
 
@@ -103,17 +102,16 @@ async function buildCertificate(name, completedAt) {
 }
 
 export default async function barcodeGuide(request) {
-  const user = await getUser();
-  if (!user) return Response.json({ error: 'Please log in to download the guide.' }, { status: 401, headers: noStore });
-  if (request.method !== 'GET') return Response.json({ error: 'Method not allowed.' }, { status: 405 });
-  await ensureProfile(user);
+  if (request.method !== 'GET') return Response.json({ error: 'Method not allowed.' }, { status: 405, headers: privateHeaders });
+  const access = await requireParticipant();
+  if (access.response) return access.response;
+  const { user } = access;
   const url = new URL(request.url);
   const isCertificate = url.pathname.endsWith('/certificate');
   const inline = url.searchParams.get('disposition') === 'inline';
 
   const result = await withMemberAccess(user.id, async (query) => {
     const participant = await loadParticipant(query, user.id);
-    if (!participant || participant.status === 'withdrawn') return { status: 403, error: 'Join the free challenge to download the guide.' };
     if (isCertificate) {
       if (participant.status !== 'completed') return { status: 403, error: 'The certificate is available once you have completed the challenge.' };
       const [profile] = await query('SELECT display_name FROM profiles WHERE id = $1', [user.id]);
@@ -127,7 +125,7 @@ export default async function barcodeGuide(request) {
     }
     return { version: challenge.current_guide_version };
   });
-  if (result.error) return Response.json({ error: result.error }, { status: result.status, headers: noStore });
+  if (result.error) return Response.json({ error: result.error }, { status: result.status, headers: privateHeaders });
 
   const bytes = result.certificate
     ? await buildCertificate(clean(result.certificate.name), result.certificate.completedAt)
@@ -136,10 +134,9 @@ export default async function barcodeGuide(request) {
   const filename = result.certificate ? 'barcode-challenge-certificate.pdf' : 'unboxed-together-30-day-barcode-challenge.pdf';
   return new Response(bytes, {
     headers: {
-      ...noStore,
+      ...privateHeaders,
       'Content-Type': 'application/pdf',
       'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${filename}"`,
-      Vary: 'Cookie',
     },
   });
 }
