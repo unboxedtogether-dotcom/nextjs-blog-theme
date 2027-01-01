@@ -1,3 +1,4 @@
+import { pdfPartSize, pdfUploadLimit } from '../utils/publication-upload.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -7,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setEnvironmentContext } from '@netlify/blobs';
 import { BlobsServer } from '@netlify/blobs/server';
-import { PDFDocument, PDFName } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import { TestDatabase, verifyEmail } from './support/database.mjs';
 import { FOOD_GUIDE,foodPrice } from '../netlify/functions/_shared/food-intelligence-price.mjs';
 
@@ -58,7 +59,8 @@ async function testDocument(){
   const last=pdf.addPage();
   last.drawText('Last page');
   const link=pdf.context.obj({Type:'Annot',Subtype:'Link',Rect:[20,400,200,440],Dest:[last.ref,PDFName.of('Fit')]});
-  page.node.set(PDFName.of('Annots'),pdf.context.obj([pdf.context.register(link)]));
+  const external=pdf.context.obj({Type:'Annot',Subtype:'Link',Rect:[20,330,200,370],A:{S:'URI',URI:PDFString.of('https://example.com/guide')}});
+  page.node.set(PDFName.of('Annots'),pdf.context.obj([pdf.context.register(link),pdf.context.register(external)]));
   return pdf.save();
 }
 
@@ -89,12 +91,12 @@ test('private upload, preview, verified purchase, library, page links, refund an
   const admin=account('staff','admin'), member=account('first'), other=account('other');
   for(const person of [admin,member,other]) await verifyEmail({query:async(sql,values)=>query(sql,values)},person);
   await query('INSERT INTO member_admins(email,added_by) VALUES($1,$2)',[admin.email,'test']);
-  const call=async(user,path,body,requestOrigin=origin)=>{
+  const call=async(user,path,body,requestOrigin=origin,context='dev')=>{
     globalThis.netlifyIdentityContext=user?{user}:undefined;
     const handler=path.startsWith('/api/admin/')?manage:education;
     const options={headers:{origin:requestOrigin}};
-    if(body) Object.assign(options,{method:'POST',body:body instanceof FormData?body:JSON.stringify(body)});
-    return handler(new Request(origin+path,options),{deploy:{context:'dev'}});
+    if(body) Object.assign(options,{method:'POST',body:body instanceof FormData || body instanceof Blob?body:JSON.stringify(body)});
+    return handler(new Request(origin+path,options),{deploy:{context}});
   };
   const setup='/api/admin/education/link-food-guide-price';
   assert.equal((await call(null,setup,{})).status,401);
@@ -181,6 +183,64 @@ test('private upload, preview, verified purchase, library, page links, refund an
   assert.notEqual(await coverKey(),automatic);
   const oversized=await upload({kind:'publication',edition:'too large',file:new Blob([randomBytes(4*1024*1024+1)],{type:'application/pdf'})});
   assert.equal(oversized.status,400);
+  const multipart=await padded(49*1024*1024);
+  assert.ok(multipart.size>10*1024*1024);
+  const begin='/api/admin/education/pdf-start';
+  const message={slug:FOOD_GUIDE,edition:'large edition',size:multipart.size};
+  assert.equal((await call(member,begin,message)).status,403);
+  assert.equal((await call(admin,begin,message,'https://wrong.test')).status,403);
+  assert.equal((await call(admin,begin,{...message,size:pdfUploadLimit+1})).status,413);
+  const {id}=await (await call(admin,begin,message)).json();
+  assert.ok(id);
+  const part=(index)=>`/api/admin/education/pdf-part?id=${id}&part=${index}`;
+  const finish=`/api/admin/education/pdf-finish?id=${id}`;
+  assert.equal((await call(admin,finish,{})).status,409);
+  const first=multipart.slice(0,pdfPartSize);
+  assert.equal((await call(admin,part(0),first,origin,'production')).status,404);
+  assert.equal((await call(admin,part(1),first)).status,409);
+  assert.equal((await call(admin,part(0),first.slice(0,10))).status,400);
+  for(let offset=0;offset<multipart.size;offset+=pdfPartSize) {
+    const index=offset/pdfPartSize;
+    assert.equal((await call(admin,part(index),multipart.slice(offset,offset+pdfPartSize))).status,200);
+  }
+  assert.equal((await call(admin,part(0),first)).status,200);
+  const finished=await call(admin,finish,{});
+  assert.equal(finished.status,200);
+  assert.deepEqual(await finished.json(),{ok:true,cover:'created'});
+  assert.equal((await call(admin,finish,{})).status,200);
+  const [largeEdition]=await query('SELECT * FROM education_versions WHERE product=$1 AND edition=$2',[FOOD_GUIDE,message.edition]);
+  assert.equal(largeEdition.published_at,null);
+  const {approvedBytes,publications}=await import('../netlify/functions/_shared/education.mjs');
+  assert.ok(Buffer.from(await approvedBytes(largeEdition)).equals(Buffer.from(await multipart.arrayBuffer())));
+  assert.equal((await publications().list({prefix:`pending/preview/${id}/`})).blobs.length,0);
+  const largeReader=`${base}/reader?preview=1&version=${largeEdition.id}`;
+  const largePage=`${pg}&preview=1&version=${largeEdition.id}`;
+  assert.equal((await call(admin,largeReader)).status,200);
+  assert.equal((await call(null,largePage)).status,401);
+  assert.equal((await call(other,largePage)).status,403);
+  const rendered=await (await call(admin,largePage)).json();
+  assert.ok(rendered.links.some(link=>link.page>number));
+  if (!process.env.FOOD_GUIDE_TEST_PDF) assert.ok(rendered.links.some(link=>link.href==='https://example.com/guide'));
+  const cover=await call(null,coverPath);
+  assert.equal(cover.status,200);
+  assert.ok(!Buffer.from(rendered.image,'base64').equals(Buffer.from(await cover.arrayBuffer())));
+  assert.equal((await call(admin,'/api/admin/education/product',{...draft,price:'9.99',downloadable:true})).status,409);
+  assert.equal((await call(admin,'/api/admin/education/edition',{id:largeEdition.id})).status,200);
+  const [{id:largeOrder}]=await query('INSERT INTO education_orders(user_id) VALUES($1) RETURNING id',[other.sub]);
+  await query(`INSERT INTO education_order_items(order_id,product,version_id,price_id,title,terms,amount,currency)
+    VALUES($1,$2,$3,$4,'Guide','Test terms',999,'gbp')`,[largeOrder,FOOD_GUIDE,largeEdition.id,price]);
+  const largeSession={...session,id:'cs_test_large',metadata:{education_order:largeOrder},client_reference_id:largeOrder,
+    payment_intent:{...session.payment_intent,id:'pi_test_large',latest_charge:{id:'ch_test_large',amount_refunded:0}}};
+  await reconcileVerifiedPayment({checkout:{sessions:{retrieve:async()=>largeSession}}},false,largeOrder,largeSession.id,{id:'evt_large',type:'checkout.session.completed'});
+  const largeLibrary=await (await call(other,'/api/education/library')).json();
+  assert.ok(largeLibrary.items.some(item=>item.slug===FOOD_GUIDE));
+  const purchasedPage=`${pg}&version=${largeEdition.id}`;
+  assert.equal((await call(member,purchasedPage)).status,403);
+  const purchased=await call(other,purchasedPage);
+  assert.equal(purchased.status,200);
+  const purchasedImage=(await purchased.json()).image;
+  assert.notEqual(purchasedImage,rendered.image);
+  assert.equal((await call(other,`${base}/download?version=${largeEdition.id}`)).status,403);
   // Artwork chosen by an administrator always wins over page one.
   assert.equal((await upload({kind:'cover',file:new Blob([unmarked],{type:'image/png'})})).status,200);
   const explicit=await coverKey();

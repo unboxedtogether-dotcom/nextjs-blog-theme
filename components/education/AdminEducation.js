@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { completeGuide,foodGuide,educationRequest,useEducation,dateLabel,priceLabel } from './Publications';
 import { defaultNavigation, updateLegacyNavigation } from '../../utils/site-navigation';
+import { pdfPartSize, pdfUploadLimit } from '../../utils/publication-upload.mjs';
 import { toMinorUnits, toPounds } from '../../utils/money.mjs';
 import { ConfirmDialog, Pager, SaveStatus, StatusPill } from '../members/AdminUi';
 
 const root='/api/admin/education';
-const maxFile=4*1024*1024;
 const coverNotes={created:'The first page is now the cover.',kept:'The existing cover was kept.',failed:'The PDF is saved, but a cover could not be made from its first page. Upload a cover image instead.'};
 const fresh={slug:'',category:'guides',title:'',author:'Unboxed Together',summary:'',description:'',status:'draft',price_type:'free',online:true,downloadable:false,printable:false,watermark:true,format:'Digital guide',price:'4.99',currency:'gbp'};
 const textFields=[['slug','Product URL slug'],['title','Title'],['author','Authors'],['format','Format'],['summary','Short description'],['description','Full description'],['includes','What it includes'],['audience','Intended audience'],['author_bio','Author information'],['terms','Purchase & access terms']];
@@ -128,8 +128,31 @@ function ProductEditor({data,save,status,readinessFilter}) {
       <div className="edu-actions"><button className="edu-button" disabled={status.busy}>{status.busy && status.action==='product'?'Saving…':'Save product'}</button></div>
       {status.action==='product' && <SaveStatus status={status} />}
     </form></section>
-    {selected && <><form className="edu-panel" onSubmit={async (event) => {event.preventDefault();const form=event.currentTarget;const fields=new FormData(form);fields.set('slug',selected);fields.set('kind',kind);const next=await save('upload',fields,'File uploaded.');if(next){form.reset();load(selected,next);}}}><h3>Publication and artwork</h3><p>Original PDFs are private. Cover and sample images may become public after publishing. Maximum 4 MB per file.</p><label>File purpose<select value={kind} onChange={(event) => setKind(event.target.value)}><option value="publication">Private original PDF</option><option value="cover">Cover image</option><option value="sample">Public sample image</option></select></label>
-      {kind==='publication' && <><label>Edition<input name="edition" required /></label><label>Changes<textarea name="changes" rows="2" /></label></>}<label>File<input name="file" type="file" required onChange={(event) => event.target.setCustomValidity(event.target.files[0]?.size>maxFile?'Choose a file no larger than 4 MB.':'')} accept={kind==='publication'?'application/pdf':'image/png,image/jpeg,image/webp'} /></label><div className="edu-actions"><button className="edu-button" disabled={status.busy}>Upload file</button></div>{status.action==='upload' && <SaveStatus status={status} />}</form>
+    {selected && <><form className="edu-panel" onSubmit={async (event) => {
+      event.preventDefault();
+      const form=event.currentTarget;
+      const fields=new FormData(form);
+      fields.set('slug',selected);
+      fields.set('kind',kind);
+      const next=await save(kind==='publication'?'pdf-upload':'upload',fields,'File uploaded.');
+      if (next) {form.reset();load(selected,next);}
+    }}>
+      <h3>Publication and artwork</h3>
+      <p>Original PDFs are private. Online-only publications accept PDFs up to 50 MB. Downloadable editions, covers and samples have a 4 MB limit.</p>
+      <fieldset disabled={status.busy}>
+        <label>File purpose<select value={kind} onChange={(event) => setKind(event.target.value)}>
+          <option value="publication">Private original PDF</option><option value="cover">Cover image</option><option value="sample">Public sample image</option>
+        </select></label>
+        {kind==='publication' && <><label>Edition<input name="edition" required maxLength={80} /></label><label>Changes<textarea name="changes" rows="2" maxLength={4000} /></label></>}
+        <label>File<input key={kind} name="file" type="file" required onChange={(event) => {
+          const limit=kind==='publication' && !savedGuide?.downloadable?50:4;
+          event.target.setCustomValidity(event.target.files[0]?.size>limit*1024*1024?`Choose a file no larger than ${limit} MB.`:'');
+        }} accept={kind==='publication'?'application/pdf':'image/png,image/jpeg,image/webp'} /></label>
+        <div className="edu-actions"><button className="edu-button">Upload file</button></div>
+      </fieldset>
+      {['upload','pdf-upload'].includes(status.action) && <SaveStatus status={status} />}
+      {status.busy && status.action==='pdf-upload' && <progress aria-label="PDF upload progress" max={100} value={status.progress} />}
+    </form>
       <section className="edu-panel"><h3>Edition history</h3>{!data.versions.some((edition) => edition.product===selected) && <p className="admin-empty-state">No editions uploaded yet.</p>}{data.versions.filter((edition) => edition.product===selected).map((edition) => <article key={edition.id}><strong>{edition.edition} · {edition.page_count} pages</strong><p>{edition.changes} · Uploaded {dateLabel(edition.uploaded_at)} by {edition.uploaded_by || 'Initial import'} · {edition.published_at?`Available ${dateLabel(edition.published_at)}`:'Unreleased'}</p><div className="edu-actions"><Link href={`/members/reader/${selected}?preview=1&version=${edition.id}`}>Preview in Unboxed Reader</Link>{!edition.published_at && <button type="button" disabled={status.busy} onClick={async () => {const next=await save('edition',{id:edition.id},`Edition ${edition.edition} released.`);if(next) load(selected,next);}}>Release edition</button>}</div></article>)}{status.action==='edition' && <SaveStatus status={status} />}</section></>}
     <form className="edu-panel" onSubmit={async (event) => {event.preventDefault();if(await save('category',{slug:slugify(category),name:category},`Category “${category}” saved.`)) setCategory('');}}><h3>Resource categories</h3><p>{data.categories.map((item) => item.name).join(' · ')}</p><label>Category name<input required value={category} onChange={(event) => setCategory(event.target.value)} /></label><div className="edu-actions"><button className="edu-button" disabled={status.busy}>Save category</button></div>{status.action==='category' && <SaveStatus status={status} />}</form>
   </div>;
@@ -257,16 +280,38 @@ export function AdminEducation({section='Products',readinessFilter=''}) {
     educationRequest(`${root}/settings`).then((data) => { if (active) setSettings({data,error:''}); }).catch((error) => { if (active) setSettings({data:null,error:error.message}); });
     return () => { active=false; };
   },[]);
+  const uploadPdf=async (fields) => {
+    const file=fields.get('file');
+    if (!file?.size || file.size>pdfUploadLimit) throw new Error('Choose a PDF no larger than 50 MB.');
+    const {id}=await educationRequest(`${root}/pdf-start`,{
+      slug:fields.get('slug'),edition:fields.get('edition'),changes:fields.get('changes'),size:file.size
+    });
+    for (let offset=0;offset<file.size;offset+=pdfPartSize) {
+      const end=Math.min(file.size,offset+pdfPartSize);
+      const path=`${root}/pdf-part?id=${id}&part=${offset/pdfPartSize}`;
+      const part=file.slice(offset,end,'application/octet-stream');
+      try {
+        await educationRequest(path,part);
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+        await educationRequest(path,part);
+      }
+      const progress=Math.floor(100*end/file.size);
+      setStatus({busy:true,action:'pdf-upload',text:`Uploading PDF… ${progress}%`,tone:'blue',progress});
+    }
+    setStatus({busy:true,action:'pdf-upload',text:'Validating PDF and preparing the edition…',tone:'blue',progress:100});
+    return educationRequest(`${root}/pdf-finish?id=${id}`,{});
+  };
   const save=async (action,body,done='Saved.') => {
     if (status.busy) return null;
-    setStatus({busy:true,action,text:'Saving…',tone:'blue'});
+    setStatus({busy:true,action,text:action==='pdf-upload'?'Starting private upload…':'Saving…',tone:'blue'});
     try {
-      const result=await educationRequest(`${root}/${action}`,body);
+      const result=action==='pdf-upload'?await uploadPdf(body):await educationRequest(`${root}/${action}`,body);
       const fresh=await reload();
       setStatus({busy:false,action,text:result.steps?`Done: ${result.steps.join(' · ')}.`:`${done}${coverNotes[result.cover]?` ${coverNotes[result.cover]}`:''} Saved at ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/London'})}.`,tone:result.cover==='failed'?'amber':'green'});
       return fresh;
     } catch (failure) {
-      setStatus({busy:false,action,text:failure.message,tone:'red'});
+      setStatus({busy:false,action,text:failure instanceof TypeError?'Connection interrupted. Check Edition history before retrying the upload.':failure.message,tone:'red'});
       return null;
     }
   };

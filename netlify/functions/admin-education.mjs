@@ -1,3 +1,4 @@
+import { pdfPartSize, pdfUploadLimit } from '../../utils/publication-upload.mjs';
 import { FOOD_GUIDE, foodPrice } from './_shared/food-intelligence-price.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { getUser } from '@netlify/identity';
@@ -77,7 +78,10 @@ async function productSave(body, admin, deployment) {
       try { await verifyPrice(stripeClient(),stripeProduct,stripePrice,amount,currency,live); } catch { return json({error:'Stripe did not verify this one-off price, currency or product.'},409); }
     }
   }
-  await transaction(async (execute) => {
+  const saved=await transaction(async (execute) => {
+    await execute('SELECT slug FROM education_products WHERE slug=$1 FOR UPDATE',[slug]);
+    if (bool(body.downloadable) && (await execute('SELECT 1 FROM education_versions WHERE product=$1 AND original_size>$2 LIMIT 1',[slug,maxFile])).length)
+      return false;
     await execute(`INSERT INTO education_products(slug,category,title,author,summary,description,audience,includes,author_bio,terms,format,status,releases_at,price_type,online,downloadable,printable,watermark,complimentary,updates_included,preview_enabled,featured,position)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
       ON CONFLICT(slug) DO UPDATE SET category=EXCLUDED.category,title=EXCLUDED.title,author=EXCLUDED.author,summary=EXCLUDED.summary,description=EXCLUDED.description,audience=EXCLUDED.audience,includes=EXCLUDED.includes,author_bio=EXCLUDED.author_bio,terms=EXCLUDED.terms,format=EXCLUDED.format,status=EXCLUDED.status,releases_at=EXCLUDED.releases_at,price_type=EXCLUDED.price_type,online=EXCLUDED.online,downloadable=EXCLUDED.downloadable,printable=EXCLUDED.printable,watermark=EXCLUDED.watermark,complimentary=EXCLUDED.complimentary,updates_included=EXCLUDED.updates_included,preview_enabled=EXCLUDED.preview_enabled,featured=EXCLUDED.featured,position=EXCLUDED.position`,
@@ -90,7 +94,9 @@ async function productSave(body, admin, deployment) {
       await execute('INSERT INTO education_membership_benefits(tier_id,product) SELECT id,$1 FROM membership_tiers WHERE id=ANY($2::text[])',[slug,body.tiers.filter(safeSlug)]);
     }
     await audit(execute,admin,'product_saved',slug,{status});
+    return true;
   });
+  if (!saved) return json({error:'This publication has a PDF over 4 MB and must stay online-only.'},409);
   return json({ok:true});
 }
 
@@ -277,7 +283,122 @@ async function coverFromFirstPage(slug, bytes, admin) {
   }
 }
 
-async function upload(request, admin) {
+async function storePdf(bytes,{slug,edition,changes,publishedAt,admin,environment},execute) {
+  if (!edition || bytes.toString('ascii',0,5)!=='%PDF-') return json({error:'Choose a valid PDF and enter an edition.'},400);
+  let doc;
+  try { doc=await PDFDocument.load(bytes); }
+  catch { return json({error:'The PDF could not be opened. Check that it is a valid, unencrypted PDF.'},400); }
+  const pages=doc.getPageCount();
+  if (pages<1 || pages>400 || doc.getPages().some((page) => {
+    const {width,height}=page.getSize();
+    return !Number.isFinite(width) || !Number.isFinite(height) || Math.min(width,height)<10 || Math.max(width,height)>10000;
+  })) return json({error:'The PDF has unsupported page dimensions or page count.'},400);
+  const digest=createHash('sha256').update(bytes).digest('hex');
+  const key=`original/${environment}/${slug}/${digest}`;
+  const [product]=await execute('SELECT downloadable FROM education_products WHERE slug=$1 FOR UPDATE',[slug]);
+  if (!product) return json({error:'The selected publication no longer exists.'},404);
+  if (product.downloadable && bytes.length>maxFile) return json({error:'PDFs over 4 MB are supported for online reading only. This publication allows PDF downloads.'},409);
+  const [previous]=await execute('SELECT 1 FROM education_versions WHERE product=$1 AND edition=$2',[slug,edition]);
+  if (previous) return json({error:'This edition already exists. Enter a new edition number.'},409);
+  await publications().set(key,bytes);
+  await execute(`INSERT INTO education_versions(product,edition,asset_key,sha256,page_count,uploaded_by,changes,published_at,original_size)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[slug,edition,key,digest,pages,admin,changes,publishedAt,bytes.length]);
+  await audit(execute,admin,'publication_uploaded',slug,{edition});
+  return null;
+}
+
+async function savePdf(bytes, details) {
+  const error=await transaction((execute)=>storePdf(bytes,details,execute));
+  if (error) return error;
+  return json(details.slug===FOOD_GUIDE?{ok:true,cover:await coverFromFirstPage(details.slug,bytes,details.admin)}:{ok:true});
+}
+
+const stagingKey=(upload,index)=>`pending/${upload.environment}/${upload.id}/${index}`;
+async function clearParts(upload) {
+  // Include a part written just before an interrupted database commit.
+  const count=Math.min(upload.next_part+1,Math.ceil(upload.size/pdfPartSize));
+  const store=publications();
+  for (let index=0;index<count;index+=5) {
+    await Promise.all(Array.from({length:Math.min(5,count-index)},(_,offset)=>store.delete(stagingKey(upload,index+offset))));
+  }
+}
+
+async function pdfUpload(request,url,action,admin,environment) {
+  if (action==='pdf-start') {
+    const body=await request.json();
+    const {slug,size}=body;
+    const edition=text(body.edition,80);
+    if (!safeSlug(slug) || slug===FREE_GUIDE || !edition) return json({error:'Choose a supported publication and enter an edition.'},400);
+    if (!Number.isInteger(size) || size<1 || size>pdfUploadLimit) return json({error:'Choose a PDF no larger than 50 MB.'},413);
+    return transaction(async (execute)=>{
+      const [product]=await execute('SELECT downloadable FROM education_products WHERE slug=$1',[slug]);
+      if (!product) return json({error:'Publication not found.'},404);
+      if (product.downloadable && size>maxFile) return json({error:'PDFs over 4 MB are supported for online reading only. This publication allows PDF downloads.'},409);
+      if ((await execute('SELECT 1 FROM education_versions WHERE product=$1 AND edition=$2',[slug,edition])).length)
+        return json({error:'This edition already exists. Enter a new edition number.'},409);
+      // Serialize replacement even when the actor has no previous session.
+      await execute('SELECT pg_advisory_xact_lock(hashtext($1))',[environment+':education-pdf:'+admin]);
+      const [previous]=await execute('SELECT * FROM education_pdf_uploads WHERE actor=$1 AND environment=$2 FOR UPDATE',[admin,environment]);
+      if (previous) {
+        await clearParts(previous);
+        await execute('DELETE FROM education_pdf_uploads WHERE id=$1',[previous.id]);
+      }
+      const [upload]=await execute(`INSERT INTO education_pdf_uploads(actor,environment,product,edition,changes,size)
+        VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[admin,environment,slug,edition,text(body.changes,4000),size]);
+      return json({id:upload.id});
+    });
+  }
+
+  const id=url.searchParams.get('id');
+  if (!uuid(id)) return json({error:'Invalid upload session.'},400);
+  const result=await transaction(async (execute)=>{
+    const [upload]=await execute(`SELECT *, expires_at>now() AS active FROM education_pdf_uploads
+      WHERE id=$1 AND actor=$2 AND environment=$3 FOR UPDATE`,[id,admin,environment]);
+    if (!upload?.active) return {response:json({error:'This upload session is unavailable or expired. Start a new upload.'},404)};
+    if (upload.completed) {
+      return {response:action==='pdf-finish'?json({ok:true}):json({error:'This upload has already finished.'},409)};
+    }
+    const parts=Math.ceil(upload.size/pdfPartSize);
+    const store=publications();
+    if (action==='pdf-part') {
+      const parameter=url.searchParams.get('part');
+      const index=Number(parameter);
+      if (parameter===null || !Number.isInteger(index) || index<0 || index>=parts || index>upload.next_part)
+        return {response:json({error:'An upload part arrived out of order. Start a new upload.'},409)};
+      if (index<upload.next_part) return {response:json({ok:true})};
+      const size=Math.min(pdfPartSize,upload.size-index*pdfPartSize);
+      if (Number(request.headers.get('content-length'))>size) return {response:json({error:'The upload part exceeds the expected size.'},413)};
+      const bytes=Buffer.from(await request.arrayBuffer());
+      if (bytes.length!==size) return {response:json({error:'An upload part has the wrong size. Try uploading the file again.'},400)};
+      await store.set(stagingKey(upload,index),bytes);
+      await execute('UPDATE education_pdf_uploads SET next_part=next_part+1 WHERE id=$1',[id]);
+      return {response:json({ok:true})};
+    }
+    if (upload.next_part!==parts) return {response:json({error:'The PDF upload is incomplete.'},409)};
+    const bytes=Buffer.allocUnsafe(upload.size);
+    for (let start=0;start<parts;start+=5) {
+      const batch=await Promise.all(Array.from({length:Math.min(5,parts-start)},(_,index)=>
+        store.get(stagingKey(upload,start+index),{type:'arrayBuffer'})));
+      for (const [index,part] of batch.entries()) {
+        const offset=(start+index)*pdfPartSize;
+        if (part?.byteLength!==Math.min(pdfPartSize,upload.size-offset))
+          return {response:json({error:'An upload part is missing or damaged. Start a new upload.'},409)};
+        bytes.set(new Uint8Array(part),offset);
+      }
+    }
+    const error=await storePdf(bytes,{slug:upload.product,edition:upload.edition,changes:upload.changes,admin,environment,publishedAt:null},execute);
+    if (error) return {response:error};
+    await execute('UPDATE education_pdf_uploads SET completed=true WHERE id=$1',[id]);
+    return {upload,bytes};
+  });
+  if (result.response) return result.response;
+  const {bytes,upload}=result;
+  const cover=upload.product===FOOD_GUIDE?await coverFromFirstPage(upload.product,bytes,admin):undefined;
+  await clearParts(upload).catch(()=>console.error('Could not clean up publication upload parts'));
+  return json({ok:true,cover});
+}
+
+async function upload(request, admin, environment) {
   if (Number(request.headers.get('content-length')) > maxFile+100_000) return json({error:'The maximum file size is 4 MB.'},413);
   const form = await request.formData();
   const slug = form.get('slug');
@@ -288,19 +409,8 @@ async function upload(request, admin) {
   const bytes = Buffer.from(await file.arrayBuffer());
   if (kind==='publication') {
     if (slug===FREE_GUIDE) return json({error:'The Free Information Guide uses the existing approved challenge artwork.'},409);
-    const edition=text(form.get('edition'),80);
-    if (!edition || bytes.toString('ascii',0,5)!=='%PDF-') return json({error:'Choose a valid PDF and enter an edition.'},400);
-    let doc;
-    try { doc=await PDFDocument.load(bytes); } catch { return json({error:'The PDF could not be opened.'},400); }
-    if (doc.getPageCount()<1 || doc.getPageCount()>400 || doc.getPages().some((page) => Math.min(page.getWidth(),page.getHeight())<10 || Math.max(page.getWidth(),page.getHeight())>10000)) return json({error:'The PDF has unsupported page dimensions or page count.'},400);
-    const digest=createHash('sha256').update(bytes).digest('hex');
-    const key=`original/${slug}/${digest}`;
-    await publications().set(key,bytes);
-    await transaction(async (execute) => {
-      await execute(`INSERT INTO education_versions(product,edition,asset_key,sha256,page_count,uploaded_by,changes,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[slug,edition,key,digest,doc.getPageCount(),admin,text(form.get('changes'),4000),date(form.get('published_at'))]);
-      await audit(execute,admin,'publication_uploaded',slug,{edition});
-    });
-    if (slug===FOOD_GUIDE) return json({ok:true,cover:await coverFromFirstPage(slug,bytes,admin)});
+    return await savePdf(bytes,{slug,edition:text(form.get('edition'),80),changes:text(form.get('changes'),4000),
+      publishedAt:date(form.get('published_at')),admin,environment});
   } else {
     const definition=artwork[file.type];
     if (!definition || !bytes.toString('hex',0,definition[1].length/2).startsWith(definition[1]) || (file.type==='image/webp' && bytes.toString('ascii',8,12)!=='WEBP')) return json({error:'Use a PNG, JPEG or WebP image.'},400);
@@ -354,7 +464,9 @@ export default async function adminEducation(request,context) {
     }
     if (request.method!=='POST') return json({error:'Method not allowed.'},405);
     if (!isSameOrigin(request)) return json({error:'Invalid origin.'},403);
-    if (action==='upload') return await upload(request,user.id);
+    const environment=live?'production':'preview';
+    if (action==='upload') return await upload(request,user.id,environment);
+    if (['pdf-start','pdf-part','pdf-finish'].includes(action)) return await pdfUpload(request,url,action,user.id,environment);
     const body=await request.json();
     if (action==='link-food-guide-price') return await linkFoodGuidePrice(body,user.id,deployment);
     if (action==='publish-guide-sandbox') {

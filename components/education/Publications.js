@@ -14,13 +14,14 @@ export const priceLabel=(amount,currency) => amount ? `${new Intl.NumberFormat('
 export const dateLabel=(date) => date ? new Intl.DateTimeFormat('en-GB',{dateStyle:'medium'}).format(new Date(date)) : '—';
 
 export async function educationRequest(path, body, signal) {
-  const send=() => fetch(path,{signal,...(body===undefined?{}:{method:'POST',...(body instanceof FormData ? {body} : {headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})})});
+  const send=() => fetch(path,{signal,...(body===undefined?{}:{method:'POST',...(body instanceof FormData || body instanceof Blob ? {body} : {headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})})});
   await ensureFreshSession().catch(() => false);
   let response=await send();
   // An expired session is renewed once and the request retried.
   if (response.status===401 && await ensureFreshSession().catch(() => false)) response=await send();
-  const data=await response.json();
-  if (!response.ok) throw new Error(data.error || 'This request could not be completed.');
+  const data=await response.json().catch(()=>null);
+  if (response.ok && !data) throw new Error('The server returned an unexpected response.');
+  if (!response.ok) throw new Error(data?.error || 'This request could not be completed.');
   return data;
 }
 
