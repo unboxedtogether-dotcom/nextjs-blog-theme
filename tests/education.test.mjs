@@ -101,7 +101,7 @@ test('deploy preview shows the draft customer listing without granting access or
   const detail=`${catalogue}/${store.PAID_GUIDE}`;
   const preview=(user,path) => call(education,user,path,undefined,origin,context);
   const {products}=await (await preview(null,catalogue)).json();
-  assert.deepEqual(new Set(products.map((product) => product.slug)),new Set([store.FREE_GUIDE,store.PAID_GUIDE]));
+  assert.deepEqual(new Set(products.map((product) => product.slug)),new Set([store.FREE_GUIDE,store.PAID_GUIDE,'food-intelligence-beyond-the-label']));
   const [guide]=(await (await preview(null,detail)).json()).products;
   assert.equal(guide.amount,499);
   assert.equal(guide.currency,'gbp');

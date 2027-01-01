@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { completeGuide,educationRequest,useEducation,dateLabel,priceLabel } from './Publications';
+import { completeGuide,foodGuide,educationRequest,useEducation,dateLabel,priceLabel } from './Publications';
 import { defaultNavigation, updateLegacyNavigation } from '../../utils/site-navigation';
 import { toMinorUnits, toPounds } from '../../utils/money.mjs';
 import { ConfirmDialog, Pager, SaveStatus, StatusPill } from '../members/AdminUi';
 
 const root='/api/admin/education';
+const maxFile=4*1024*1024;
+const coverNotes={created:'The first page is now the cover.',kept:'The existing cover was kept.',failed:'The PDF is saved, but a cover could not be made from its first page. Upload a cover image instead.'};
 const fresh={slug:'',category:'guides',title:'',author:'Unboxed Together',summary:'',description:'',status:'draft',price_type:'free',online:true,downloadable:false,printable:false,watermark:true,format:'Digital guide',price:'4.99',currency:'gbp'};
 const textFields=[['slug','Product URL slug'],['title','Title'],['author','Authors'],['format','Format'],['summary','Short description'],['description','Full description'],['includes','What it includes'],['audience','Intended audience'],['author_bio','Author information'],['terms','Purchase & access terms']];
 const toggles=[['online','Online reading'],['downloadable','PDF download'],['printable','Printing controls'],['watermark','Personalised watermark'],['preview_enabled','Public sample'],['complimentary','Complimentary access eligible'],['updates_included','Include future editions'],['featured','Featured']];
@@ -31,16 +33,24 @@ function ProductEditor({data,save,status,readinessFilter}) {
   const [category,setCategory]=useState('');
   const [kind,setKind]=useState('publication');
   const [publishing,setPublishing]=useState(false);
+  const [confirmPrice,setConfirmPrice]=useState(false);
   const [onlyAttention,setOnlyAttention]=useState(readinessFilter==='attention');
   const patch=(key,value) => setProduct((old) => ({...old,[key]:value}));
   const load=(slug,source=data) => {
-    setSelected(slug);
+    setSelected(slug);setConfirmPrice(false);
     const record=source.products.find((item) => item.slug===slug);
     setProduct(record?{...record,price:toPounds(record.amount),tiers:source.benefits.filter((item) => item.product===slug).map((item) => item.tier_id)}:{...fresh,tiers:[]});
   };
   const readiness=new Map((data.readiness || []).map((item) => [item.slug,item]));
   const listed=onlyAttention?data.products.filter((item) => readiness.get(item.slug)?.needsAttention):data.products;
   const current=readiness.get(selected);
+  const savedGuide=data.products.find(item=>item.slug===selected);
+  const canLink=Boolean(data.checkout && savedGuide?.status==='draft' && savedGuide.price_type==='paid' &&
+    savedGuide.title===product.title && savedGuide.amount>0 && savedGuide.amount===toMinorUnits(product.price) &&
+    savedGuide.currency==='gbp' && product.currency==='gbp' && !savedGuide.stripe_price && !savedGuide.stripe_product &&
+    !product.stripe_price && !product.stripe_product &&
+    [...textFields.map(([name])=>name),...toggles.map(([name])=>name),'position','category','releases_at'].every(name=>savedGuide[name]===product[name]) &&
+    JSON.stringify(product.tiers)===JSON.stringify(data.benefits.filter(item=>item.product===selected).map(item=>item.tier_id)));
   const paidError=product.price_type==='paid'?priceError(product.price ?? ''):'';
   const submit=async (event) => {
     event.preventDefault();
@@ -68,6 +78,30 @@ function ProductEditor({data,save,status,readinessFilter}) {
     <section className="edu-panel"><h3>{selected?`Edit “${product.title || selected}”`:'New product'}</h3>
     {current && !current.ready && <div className="admin-banner is-amber"><strong>Before this can be published it needs:</strong><ul>{current.missing.map((item) => <li key={item}>{item}</li>)}</ul></div>}
     {current?.ready && <p className="admin-save-status is-green">Everything needed to publish this product is in place.</p>}
+    {selected===foodGuide && product.status==='draft' && product.price_type==='paid' &&
+      <div className="edu-panel">
+        <h4>Set up this guide</h4>
+        <p>Save your one-off price in pounds. Upload the private PDF below, then preview the edition. Its first page becomes the cover unless you upload your own cover image. Release the edition before publishing the product.</p>
+        <p>{savedGuide?.cover_key?'Cover image saved.':'No cover image yet. A blue title cover is shown until there is one.'}</p>
+        {savedGuide?.stripe_product && savedGuide?.stripe_price ? <p>Stripe IDs saved. The price is checked again before publication.</p> :
+          <>
+            <p>{data.checkout?'Linking the saved price keeps this guide in draft.':'Stripe checkout is not configured for this environment.'}</p>
+            <button type="button" className="edu-button secondary" disabled={!canLink || status.busy} onClick={()=>setConfirmPrice(true)}>
+              {data.live?'Set up live Stripe price':'Set up test Stripe price'}
+            </button>
+            {!canLink && data.checkout && <p>Save changes first. Use GBP and leave both Stripe IDs blank for automatic setup.</p>}
+          </>}
+        {status.action==='link-food-guide-price' && <SaveStatus status={status} />}
+        {confirmPrice && canLink && <ConfirmDialog title={data.live?'Create or link a live Stripe price?':'Create or link a test price?'}
+          busy={status.busy} onCancel={()=>setConfirmPrice(false)} confirmLabel={data.live?'Confirm live price':'Confirm test price'} onConfirm={async()=>{
+            try {
+              const fresh=await save('link-food-guide-price',{live:data.live,amount:savedGuide.amount,title:savedGuide.title,confirm:true},'Stripe price verified. The guide is still in draft.');
+              if(fresh) load(selected,fresh);
+            } finally {setConfirmPrice(false);}
+          }}>
+          <p>{savedGuide.title} · {priceLabel(savedGuide.amount,'gbp')} once. This will create or reuse a Stripe product and verify its price. Nobody will be charged. Publication is a separate step.</p>
+        </ConfirmDialog>}
+      </div>}
     {data.sandbox && selected===completeGuide && data.products.some((item) => item.slug===selected && item.status==='draft') && <div>
       <p>This uses the saved guide to create or reuse a £4.99 Stripe test price and publish the listing in this preview only. Save any edits first; customers won’t be charged.</p>
       <button className="edu-button" type="button" disabled={publishing} onClick={async () => {
@@ -95,7 +129,7 @@ function ProductEditor({data,save,status,readinessFilter}) {
       {status.action==='product' && <SaveStatus status={status} />}
     </form></section>
     {selected && <><form className="edu-panel" onSubmit={async (event) => {event.preventDefault();const form=event.currentTarget;const fields=new FormData(form);fields.set('slug',selected);fields.set('kind',kind);const next=await save('upload',fields,'File uploaded.');if(next){form.reset();load(selected,next);}}}><h3>Publication and artwork</h3><p>Original PDFs are private. Cover and sample images may become public after publishing. Maximum 4 MB per file.</p><label>File purpose<select value={kind} onChange={(event) => setKind(event.target.value)}><option value="publication">Private original PDF</option><option value="cover">Cover image</option><option value="sample">Public sample image</option></select></label>
-      {kind==='publication' && <><label>Edition<input name="edition" required /></label><label>Changes<textarea name="changes" rows="2" /></label></>}<label>File<input name="file" type="file" required accept={kind==='publication'?'application/pdf':'image/png,image/jpeg,image/webp'} /></label><div className="edu-actions"><button className="edu-button" disabled={status.busy}>Upload file</button></div>{status.action==='upload' && <SaveStatus status={status} />}</form>
+      {kind==='publication' && <><label>Edition<input name="edition" required /></label><label>Changes<textarea name="changes" rows="2" /></label></>}<label>File<input name="file" type="file" required onChange={(event) => event.target.setCustomValidity(event.target.files[0]?.size>maxFile?'Choose a file no larger than 4 MB.':'')} accept={kind==='publication'?'application/pdf':'image/png,image/jpeg,image/webp'} /></label><div className="edu-actions"><button className="edu-button" disabled={status.busy}>Upload file</button></div>{status.action==='upload' && <SaveStatus status={status} />}</form>
       <section className="edu-panel"><h3>Edition history</h3>{!data.versions.some((edition) => edition.product===selected) && <p className="admin-empty-state">No editions uploaded yet.</p>}{data.versions.filter((edition) => edition.product===selected).map((edition) => <article key={edition.id}><strong>{edition.edition} · {edition.page_count} pages</strong><p>{edition.changes} · Uploaded {dateLabel(edition.uploaded_at)} by {edition.uploaded_by || 'Initial import'} · {edition.published_at?`Available ${dateLabel(edition.published_at)}`:'Unreleased'}</p><div className="edu-actions"><Link href={`/members/reader/${selected}?preview=1&version=${edition.id}`}>Preview in Unboxed Reader</Link>{!edition.published_at && <button type="button" disabled={status.busy} onClick={async () => {const next=await save('edition',{id:edition.id},`Edition ${edition.edition} released.`);if(next) load(selected,next);}}>Release edition</button>}</div></article>)}{status.action==='edition' && <SaveStatus status={status} />}</section></>}
     <form className="edu-panel" onSubmit={async (event) => {event.preventDefault();if(await save('category',{slug:slugify(category),name:category},`Category “${category}” saved.`)) setCategory('');}}><h3>Resource categories</h3><p>{data.categories.map((item) => item.name).join(' · ')}</p><label>Category name<input required value={category} onChange={(event) => setCategory(event.target.value)} /></label><div className="edu-actions"><button className="edu-button" disabled={status.busy}>Save category</button></div>{status.action==='category' && <SaveStatus status={status} />}</form>
   </div>;
@@ -229,7 +263,7 @@ export function AdminEducation({section='Products',readinessFilter=''}) {
     try {
       const result=await educationRequest(`${root}/${action}`,body);
       const fresh=await reload();
-      setStatus({busy:false,action,text:result.steps?`Done: ${result.steps.join(' · ')}.`:`${done} Saved at ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/London'})}.`,tone:'green'});
+      setStatus({busy:false,action,text:result.steps?`Done: ${result.steps.join(' · ')}.`:`${done}${coverNotes[result.cover]?` ${coverNotes[result.cover]}`:''} Saved at ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/London'})}.`,tone:result.cover==='failed'?'amber':'green'});
       return fresh;
     } catch (failure) {
       setStatus({busy:false,action,text:failure.message,tone:'red'});

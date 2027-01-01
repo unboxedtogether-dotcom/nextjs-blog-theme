@@ -4,6 +4,19 @@ The existing Free Information Guide still uses the original challenge URL and re
 
 In the deployment preview, open **Education & Guides → 30-Day Barcode Challenge Complete Guide** to review the customer-facing listing, cover, price and reading terms without signing in. That draft listing is not shown on production, and it cannot accept payment or give access to the original PDF. To read the complete edition for review, sign in as an administrator and go to **Team area → Products & Education → Products → 30-Day Barcode Challenge Complete Guide → Edition history → Preview in Unboxed Reader**.
 
+## Unboxed Food Intelligence – Beyond the Label
+
+This guide is a separate £9.99 one-off publication, readable online only and not included with any membership. It starts as a draft with a 999 pence price saved for both sandbox and live, and no Stripe IDs. Deploy previews list it as “Preview only”; production hides it until it is published.
+
+Never commit its PDF. In **Team area → Products & Education → Products**, select the guide, then:
+
+1. Use **Set up test Stripe price** (preview) or **Set up live Stripe price** (production). This creates or reuses the guide’s own Stripe product and £9.99 price and keeps the guide in draft.
+2. Upload the private PDF, up to 4 MB. Its first page becomes the cover, unless a cover image has already been uploaded.
+3. Use **Preview in Unboxed Reader** in Edition history, then **Release edition**.
+4. Set the status to Published and save. Publication is refused without a released edition and a verified Stripe price.
+
+Each deploy preview has its own database, so an edition uploaded in a preview must be uploaded and released again in production.
+
 ## Stripe test mode
 
 For the Complete Guide specifically, after configuring the sandbox key and signing secret, open **Team area → Products & Education → Products** in the Deploy Preview. Select the Complete Guide and use **Publish guide for a test purchase**. It creates or reuses and verifies the guide’s £4.99 GBP sandbox price, then publishes the saved listing in the preview database only. This does not charge anyone, publish to production, or change the live Stripe catalogue. The manual process below is available for attaching a price that was set up separately.

@@ -1,3 +1,4 @@
+import { FOOD_GUIDE, foodPrice } from './_shared/food-intelligence-price.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { getUser } from '@netlify/identity';
 import { PDFDocument } from 'pdf-lib';
@@ -157,6 +158,38 @@ async function subscriptions(url, live) {
   return json({rows:rows.map(({total_rows:_ignored,...row}) => row),totals,live,total,page:paging.page,pages:Math.max(1,Math.ceil(total/paging.size))});
 }
 
+async function linkFoodGuidePrice(body, actor, deployment) {
+  const live = deployment==='production';
+  if (!canCheckout(deployment) || body.live!==live || body.confirm!==true || !Number.isInteger(body.amount)) {
+    return json({error:'Check the payment environment and confirm the saved price first.'},409);
+  }
+  const [row] = await query(`SELECT p.title,pr.id,pr.amount,pr.stripe_price,pr.stripe_product FROM education_products p
+    JOIN education_prices pr ON pr.product=p.slug AND pr.active AND pr.livemode=$2
+    WHERE p.slug=$1 AND p.status='draft' AND p.price_type='paid' AND pr.currency='gbp'`,[FOOD_GUIDE,live]);
+  if (!row || row.amount!==body.amount || row.title!==body.title || row.stripe_price || row.stripe_product) {
+    return json({error:'Refresh Products and check the saved draft, price and existing Stripe IDs.'},409);
+  }
+  let ids;
+  try {
+    const stripe=stripeClient();
+    ids=await foodPrice(stripe,row.title,row.amount,live);
+    await verifyPrice(stripe,ids.product,ids.price,row.amount,'gbp',live);
+  } catch {
+    return json({error:'The Stripe price could not be verified. Check for an existing product and price in Stripe, or check the key permissions. You can also enter both IDs manually.'},409);
+  }
+  const linked=await transaction(async (execute)=>{
+    const [current]=await execute("SELECT title,status,price_type FROM education_products WHERE slug=$1 FOR UPDATE",[FOOD_GUIDE]);
+    if(current?.title!==row.title || current.status!=='draft' || current.price_type!=='paid') return false;
+    const [updated]=await execute(`UPDATE education_prices SET stripe_product=$1,stripe_price=$2
+      WHERE id=$3 AND product=$4 AND livemode=$5 AND active AND amount=$6 AND currency='gbp'
+      AND stripe_product IS NULL AND stripe_price IS NULL RETURNING id`,[ids.product,ids.price,row.id,FOOD_GUIDE,live,row.amount]);
+    if(!updated) return false;
+    await audit(execute,actor,'food_guide_price_linked',FOOD_GUIDE,{amount:row.amount,currency:'gbp',live});
+    return true;
+  });
+  return linked ? json({ok:true}) : json({error:'The draft changed during verification. Refresh Products and check the Stripe price.'},409);
+}
+
 async function publishGuideSandbox(admin, deployment) {
   const [guide]=await query(`SELECT p.*,price.amount,price.currency,price.stripe_product,price.stripe_price
     FROM education_products p JOIN education_prices price ON price.product=p.slug AND price.active AND NOT price.livemode
@@ -208,14 +241,50 @@ async function prepareSandbox(admin, deployment) {
   return json({ok:true,steps,ids});
 }
 
+// Netlify accepts 6 MB per request and encodes binary bodies as base64, which
+// leaves about 4.5 MB. 4 MiB plus the form fields stays safely inside that.
+const maxFile = 4 * 1024 * 1024;
+
+// Uses page one of the uploaded edition as the Food Intelligence cover. Artwork
+// an administrator uploaded is never replaced; an automatic cover is refreshed
+// only while the guide is still a draft.
+async function coverFromFirstPage(slug, bytes, admin) {
+  const automatic=`art/${slug}/auto-`;
+  const replaceable=`slug=$1 AND (cover_key IS NULL OR (status='draft' AND starts_with(cover_key,$2)))`;
+  const [open]=await query(`SELECT 1 FROM education_products WHERE ${replaceable}`,[slug,automatic]);
+  if (!open) return 'kept';
+  let document;
+  try {
+    const {openPublication,renderPublicationPage}=await import('./_shared/publication-render.mjs');
+    document=await openPublication(bytes);
+    const image=Buffer.from((await renderPublicationPage(document,1)).image,'base64');
+    if (image.length>maxFile) return 'failed';
+    const key=`${automatic}${randomUUID()}.png`;
+    await publications().set(key,image);
+    const saved=await transaction(async (execute) => {
+      const [row]=await execute(`UPDATE education_products SET cover_key=$3 WHERE ${replaceable} RETURNING slug`,[slug,automatic,key]);
+      if (row) await audit(execute,admin,'cover_extracted',slug);
+      return Boolean(row);
+    });
+    if (!saved) await publications().delete(key);
+    return saved?'created':'kept';
+  } catch {
+    // The edition is already stored, so a cover problem must not report a failed upload.
+    console.error('Cover extraction failed');
+    return 'failed';
+  } finally {
+    await document?.loadingTask.destroy().catch(() => {});
+  }
+}
+
 async function upload(request, admin) {
-  if (Number(request.headers.get('content-length')) > 4_100_000) return json({error:'The maximum file size is 4 MB.'},413);
+  if (Number(request.headers.get('content-length')) > maxFile+100_000) return json({error:'The maximum file size is 4 MB.'},413);
   const form = await request.formData();
   const slug = form.get('slug');
   const kind = form.get('kind');
   const file = form.get('file');
   const [product] = safeSlug(slug) ? await query('SELECT slug FROM education_products WHERE slug=$1',[slug]) : [];
-  if (!product || !file?.size || file.size > 4_000_000 || !['publication','cover','sample'].includes(kind)) return json({error:'Choose a product and a supported file no larger than 4 MB.'},400);
+  if (!product || !file?.size || file.size > maxFile || !['publication','cover','sample'].includes(kind)) return json({error:'Choose a product and a supported file no larger than 4 MB.'},400);
   const bytes = Buffer.from(await file.arrayBuffer());
   if (kind==='publication') {
     if (slug===FREE_GUIDE) return json({error:'The Free Information Guide uses the existing approved challenge artwork.'},409);
@@ -231,6 +300,7 @@ async function upload(request, admin) {
       await execute(`INSERT INTO education_versions(product,edition,asset_key,sha256,page_count,uploaded_by,changes,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[slug,edition,key,digest,doc.getPageCount(),admin,text(form.get('changes'),4000),date(form.get('published_at'))]);
       await audit(execute,admin,'publication_uploaded',slug,{edition});
     });
+    if (slug===FOOD_GUIDE) return json({ok:true,cover:await coverFromFirstPage(slug,bytes,admin)});
   } else {
     const definition=artwork[file.type];
     if (!definition || !bytes.toString('hex',0,definition[1].length/2).startsWith(definition[1]) || (file.type==='image/webp' && bytes.toString('ascii',8,12)!=='WEBP')) return json({error:'Use a PNG, JPEG or WebP image.'},400);
@@ -286,6 +356,7 @@ export default async function adminEducation(request,context) {
     if (!isSameOrigin(request)) return json({error:'Invalid origin.'},403);
     if (action==='upload') return await upload(request,user.id);
     const body=await request.json();
+    if (action==='link-food-guide-price') return await linkFoodGuidePrice(body,user.id,deployment);
     if (action==='publish-guide-sandbox') {
       if (deployment!=='deploy-preview' || !canCheckout(deployment)) return json({error:'Publishing for a test purchase requires Stripe sandbox configuration in Deploy Preview.'},409);
       return await publishGuideSandbox(user.id,deployment);

@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { audit, canCheckout, eligible, grant, liveCheckoutEnabled, publicProduct, query, transaction, uuid } from './education.mjs';
 import { deliverQueuedEmails } from './email.mjs';
 
+import { GUIDE_TAX_CODE } from './guide-tax.mjs';
 import { membershipEvents } from './membership-payment.mjs';
 
 export const events = new Set(['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed','checkout.session.expired','charge.refunded','charge.dispute.created','charge.dispute.updated','charge.dispute.closed',...membershipEvents]);
@@ -12,9 +13,6 @@ export async function verifyPrice(stripe, product, item, amount, currency, live)
   if (!price.active || price.type !== 'one_time' || price.billing_scheme !== 'per_unit' || price.unit_amount !== amount || price.currency !== currency || price.product.id !== product || !price.product.active || price.livemode !== live) throw new Error('Stripe price does not match the approved one-off product price.');
   return price;
 }
-
-// Digital Books - downloaded - non subscription - with limited rights.
-export const GUIDE_TAX_CODE = 'txcd_10302001';
 
 export async function prepareGuideSandboxPrice(stripe, title) {
   const productId = 'prod_unboxed_barcode_complete_guide';
