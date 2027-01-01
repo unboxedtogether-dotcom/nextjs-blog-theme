@@ -1,4 +1,7 @@
-import { references, referenceTypes } from '../../utils/barcode-challenge/references.mjs';
+import { createContext, useContext } from 'react';
+
+// Sources arrive from the server with the section that cites them.
+export const ReferenceContext = createContext({ references: {}, referenceTypes: {} });
 
 export const evidenceLevels = {
   established: { label: 'Established evidence', short: 'Established', description: 'Supported by established scientific knowledge, authoritative guidance or consistent high-quality research.' },
@@ -27,6 +30,7 @@ export function EvidenceList({ items = [] }) {
 }
 
 export function References({ keys = [], label = 'References and further reading' }) {
+  const { references, referenceTypes } = useContext(ReferenceContext);
   const items = keys.map((key) => references[key]).filter(Boolean);
   if (!items.length) return null;
   return (

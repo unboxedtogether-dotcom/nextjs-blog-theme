@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { recipeFilters, recipes } from '../../utils/barcode-challenge/content-food.mjs';
 import { Expand } from './Ui';
 
-export default function RecipeList() {
+export default function RecipeList({ recipes, filters }) {
   const [filter, setFilter] = useState('');
   const shown = recipes.filter((recipe) => !filter || recipe.tags.includes(filter));
   return (
     <div className="bc-recipes">
       <div className="bc-chips" role="group" aria-label="Filter recipes">
         <button type="button" className="bc-chip" aria-pressed={!filter} onClick={() => setFilter('')}>All</button>
-        {recipeFilters.map(([key, label]) => <button key={key} type="button" className="bc-chip" aria-pressed={filter === key} onClick={() => setFilter(filter === key ? '' : key)}>{label}</button>)}
+        {filters.map(([key, label]) => <button key={key} type="button" className="bc-chip" aria-pressed={filter === key} onClick={() => setFilter(filter === key ? '' : key)}>{label}</button>)}
       </div>
       <p className="bc-small" role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'recipe' : 'recipes'}` : 'No recipes match this filter yet — more are being added.'}</p>
       <div className="bc-recipe-grid">

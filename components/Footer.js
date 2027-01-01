@@ -27,8 +27,10 @@ const guestLinks = [
 
 const memberLinks = [
   ['/members', 'Member dashboard'],
-  ['/members/progress', 'My progress'],
-  ['/members/profile', 'Account settings'],
+  ['/members/profile', 'My Account'],
+  ['/members/library', 'My Library'],
+  ['/members/barcode-challenge', 'My Barcode'],
+  ['/members/progress', 'My Health Journey'],
 ];
 
 // Pages are built once, so the first render repeats the build year and the

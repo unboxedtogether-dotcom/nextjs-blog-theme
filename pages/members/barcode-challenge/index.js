@@ -1,18 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import Layout from '../../components/Layout';
-import SEO from '../../components/SEO';
-import BrandLoader from '../../components/BrandLoader';
-import GuideActions from '../../components/barcode/GuideActions';
-import { Icon } from '../../components/barcode/Ui';
-import { ChallengeProvider, useChallenge } from '../../components/barcode/useChallenge';
-import { useMemberData } from '../../utils/use-member-data';
-import { scoreCategories, scoreDisclaimer } from '../../utils/progress-checkin.mjs';
-import { shoppingChecklist } from '../../utils/barcode-challenge/content-food.mjs';
+import Layout from '../../../components/Layout';
+import SEO from '../../../components/SEO';
+import BrandLoader from '../../../components/BrandLoader';
+import GuideActions from '../../../components/barcode/GuideActions';
+import { Icon } from '../../../components/barcode/Ui';
+import AccessPanel from '../../../components/access/AccessPanel';
+import ParticipantNav from '../../../components/barcode/ParticipantNav';
+import { JoinConfirm } from '../../../components/barcode/JoinChallenge';
+import { ChallengeProvider, useChallenge } from '../../../components/barcode/useChallenge';
+import { useAuth } from '../../../components/auth/auth-context';
+import { scoreCategories, scoreDisclaimer } from '../../../utils/progress-checkin.mjs';
+import { AREA_PATH, participantSections, sectionHref } from '../../../utils/barcode-challenge/public-content.mjs';
 import {
-  CHALLENGE_DAYS, MAX_START_AHEAD_DAYS, MAX_START_BEHIND_DAYS, addDays, challengeConsents, encouragement, finalAssessment, finalAssessmentText, intentionQuestions,
-} from '../../utils/barcode-challenge/schedule.mjs';
-import { CAMPAIGN, suggestedStartDate } from '../../utils/barcode-challenge/campaign.mjs';
+  CHALLENGE_DAYS, MAX_START_AHEAD_DAYS, MAX_START_BEHIND_DAYS, addDays, challengeConsents, encouragement,
+} from '../../../utils/barcode-challenge/schedule.mjs';
+import { CAMPAIGN, suggestedStartDate } from '../../../utils/barcode-challenge/campaign.mjs';
 
 const longDate = (value) => (value ? new Date(`${value}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '—');
 const shortDate = (value) => new Date(`${value}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -184,7 +187,7 @@ function Intentions({ data }) {
   return (
     <form onSubmit={(event) => { event.preventDefault(); run('intentions', { answers, consent, noticeVersion: challengeConsents.intentions.version }, 'Thank you — saved.'); }}>
       {data.intentionsNeedConsent && <p className="ci-warning" role="note">You saved these answers before we asked for separate consent. You can tick the box and save to keep them, or delete them below. The team area does not show them.</p>}
-      {intentionQuestions.map((question) => (
+      {data.assessment.intentions.map((question) => (
         <fieldset key={question.key} className="bc-fieldset">
           <legend>{question.label} <span className="bc-small">(choose any)</span></legend>
           <div className="bc-chips">{question.options.map((option) => <button key={option} type="button" className="bc-chip" aria-pressed={(answers[question.key] || []).includes(option)} onClick={() => toggle(question.key, option)}>{option}</button>)}</div>
@@ -209,7 +212,7 @@ function FinalAssessment({ data }) {
   return (
     <form onSubmit={(event) => { event.preventDefault(); run('final_assessment', { answers, consent, noticeVersion: challengeConsents.final_assessment.version }, 'Your final assessment is saved. Thank you for sharing honestly.'); }}>
       <p>Answer as many or as few as you like. Better, no change and worse are all equally useful answers.</p>
-      {finalAssessment.map((question) => (
+      {data.assessment.questions.map((question) => (
         <fieldset key={question.key} className="bc-fieldset">
           <legend>{question.label}</legend>
           <div className="bc-radios">
@@ -219,7 +222,7 @@ function FinalAssessment({ data }) {
           </div>
         </fieldset>
       ))}
-      {finalAssessmentText.map((question) => (
+      {data.assessment.text.map((question) => (
         <div key={question.key}>
           <label htmlFor={`final-${question.key}`}>{question.label}</label>
           <textarea id={`final-${question.key}`} rows={2} maxLength={600} value={answers[question.key] || ''} onChange={(event) => setAnswers({ ...answers, [question.key]: event.target.value })} />
@@ -269,16 +272,6 @@ function Testimonial({ data }) {
   );
 }
 
-function printChecklist() {
-  const win = window.open('', '_blank', 'width=720,height=900');
-  if (!win) return;
-  const groups = shoppingChecklist.map((group) => `<h2>${group.group}</h2><ul>${group.items.map((item) => `<li>☐ ${item}</li>`).join('')}</ul>`).join('');
-  win.document.write(`<!doctype html><html lang="en-GB"><head><title>Barcode Challenge shopping checklist</title><style>body{font-family:Arial,sans-serif;color:#14182b;padding:24px}h1{color:#1843f4;font-size:22px}h2{font-size:16px;margin:18px 0 6px;border-bottom:2px solid #ee9f27}ul{list-style:none;padding:0;columns:2}li{padding:4px 0;font-size:15px}p{font-size:12px;color:#5b5f68}</style></head><body><h1>The 30-Day Barcode Challenge — simple first shop</h1>${groups}<h2>My extras</h2><ul><li>☐ ____________</li><li>☐ ____________</li><li>☐ ____________</li><li>☐ ____________</li></ul><p>Shop where it suits your budget. Use the barcode as a cue to read the label. Unboxed Together · unboxedtogether.com</p></body></html>`);
-  win.document.close();
-  win.focus();
-  win.print();
-}
-
 // Also shown after withdrawing from the challenge, so answers can always be
 // downloaded and deleted.
 function YourAnswers({ data }) {
@@ -286,7 +279,7 @@ function YourAnswers({ data }) {
   return (
     <section className="dashboard-card" id="your-answers" aria-labelledby="your-answers-heading">
       <h2 id="your-answers-heading">Your answers and privacy</h2>
-      <p>{saved.length ? `Saved for this challenge: ${saved.join(', ')}.` : 'You have no optional answers saved for this challenge.'} Your baseline and weekly check-ins are kept separately in <Link href="/members/progress">My Progress</Link>, where you can delete them.</p>
+      <p>{saved.length ? `Saved for this challenge: ${saved.join(', ')}.` : 'You have no optional answers saved for this challenge.'} Your baseline and weekly check-ins are kept separately in <Link href="/members/progress">My Health Journey</Link>, where you can delete them.</p>
       <p><a href="/api/forms/export?format=json" download>Download all my data</a></p>
       {saved.length > 0 && <DeleteAnswers scope="all" label="Delete all my Barcode Challenge answers" warning={`This deletes ${saved.join(', ')} and withdraws your consent for them. Your registration and dates stay.`} onDeleted={() => window.location.reload()} />}
     </section>
@@ -298,30 +291,60 @@ function ChallengeDashboard() {
   const [status, run] = useAction();
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
+  // Opened from a "View My Challenge Results" link: the section only exists
+  // once the record has loaded, so the browser cannot scroll to it by itself.
+  const loaded = Boolean(data);
+  useEffect(() => {
+    if (loaded && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [loaded]);
+
   if (loading) return <BrandLoader label="Loading your challenge…" />;
   if (error) return <p className="onboarding-error" role="alert">{error}</p>;
   if (!data?.enrolled || data.participant.status === 'withdrawn') {
     const withdrawn = data?.participant?.status === 'withdrawn';
     return (
-      <>
-      <section className="profile-panel">
-        <h2>{withdrawn ? 'You withdrew from the challenge' : 'You have not joined the challenge yet'}</h2>
-        <p>{withdrawn ? 'Your earlier records are kept. Rejoin whenever you like.' : `Joining is free and unlocks the printable guide. We start together on ${CAMPAIGN.launchLabel}, or you can choose your own date.`}</p>
-        <Feedback status={status} />
-        <div className="button-row">
-          <button className="member-button" type="button" disabled={Boolean(status.busy)} onClick={() => run('enrol', {}, 'Welcome to the challenge!')}>{withdrawn ? 'Rejoin the challenge' : 'Join the free challenge'}</button>
-          <Link className="member-button secondary" href="/barcode-challenge">Read about the challenge</Link>
-        </div>
-      </section>
-      {withdrawn && <YourAnswers data={data} />}
-      </>
+      <div className="bc-page bc-rejoin">
+        <JoinConfirm withdrawn={withdrawn} />
+        <p><Link href="/barcode-challenge">Read about the challenge</Link></p>
+        {withdrawn && <YourAnswers data={data} />}
+      </div>
     );
   }
 
   const { summary, participant } = data;
   const finished = summary.finished30Days || summary.status === 'completed';
+  // Someone who has finished sees their results first.
+  const results = finished && (
+    <section className="dashboard-card bc-wide bc-finish" id="results" aria-labelledby="finish-heading">
+      <h2 id="finish-heading">{summary.status === 'completed' ? 'Your 30-day summary' : 'Ready to finish?'}</h2>
+      {summary.status === 'completed' ? (
+        <>
+          <p>You completed the challenge on {new Date(participant.completedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. {data.milestones.filter((item) => item.state === 'done').length} of {data.milestones.length} check-points recorded.</p>
+          {data.final && (
+            <ul className="bc-summary">
+              {data.assessment.questions.filter((question) => data.final.answers[question.key]).map((question) => <li key={question.key}><span>{question.label}</span><strong>{data.final.answers[question.key]}</strong></li>)}
+            </ul>
+          )}
+          <div className="button-row">
+            <a className="member-button" href="/api/barcode-challenge/certificate" download>Download your certificate</a>
+            <Link className="member-button secondary" href="/members/progress">See all my progress</Link>
+          </div>
+          <p className="bc-small">The certificate recognises taking part and completing the challenge. It is not a medical achievement.</p>
+        </>
+      ) : (
+        <>
+          <p>You have reached Day 30. Mark the challenge as complete whenever you are ready — with or without the final assessment.</p>
+          <button className="member-button" type="button" disabled={Boolean(status.busy)} onClick={() => run('complete', {}, 'Congratulations on completing the challenge!')}>Mark as complete</button>
+        </>
+      )}
+    </section>
+  );
   return (
+    <>
+    <ParticipantNav />
     <div className="bc-member">
+      {summary.status === 'completed' && results}
+
       <section className="bc-member__status dashboard-card" aria-labelledby="status-heading">
         <p className="bc-kicker">{summary.statusLabel}</p>
         <h2 id="status-heading">{summary.status === 'active' ? `Day ${summary.day} of ${CHALLENGE_DAYS}` : summary.status === 'completed' ? 'Challenge completed' : summary.status === 'scheduled' ? `Starting ${longDate(summary.startDate)}` : 'Registered — choose your start date'}</h2>
@@ -338,7 +361,17 @@ function ChallengeDashboard() {
         <StartDate data={data} />
       </section>
 
-      <section className="dashboard-card" aria-labelledby="guide-heading">
+      <section className="dashboard-card bc-wide" aria-labelledby="resources-heading">
+        <h2 id="resources-heading">Your challenge resources</h2>
+        <p className="bc-small">Everything is open now, whatever your start date.</p>
+        <ul className="bc-resource-grid">
+          {participantSections.map((item) => (
+            <li key={item.key}><Link href={sectionHref(item.key)}><span aria-hidden="true"><Icon name={item.icon} /></span><strong>{item.title}</strong><small>{item.blurb}</small></Link></li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="dashboard-card bc-wide" aria-labelledby="guide-heading">
         <h2 id="guide-heading">Your guide</h2>
         <p className="bc-small">{participant.guideDownloads ? `Downloaded ${participant.guideDownloads} ${participant.guideDownloads === 1 ? 'time' : 'times'}.` : 'Not downloaded yet.'}</p>
         <GuideActions compact />
@@ -358,11 +391,8 @@ function ChallengeDashboard() {
       <section className="dashboard-card" aria-labelledby="tools-heading">
         <h2 id="tools-heading">Tools for the week</h2>
         <ul className="bc-tool-links">
-          <li><button type="button" className="text-button inline" onClick={printChecklist}><Icon name="print" size={20} /> Print the shopping checklist</button></li>
-          <li><Link href="/barcode-challenge#plate"><Icon name="plate" size={20} /> Meal ideas and the plate builder</Link></li>
-          <li><Link href="/barcode-challenge#recipes"><Icon name="leaf" size={20} /> Recipes and Sunday prep</Link></li>
+          <li><Link href={`${sectionHref('meals')}#shopping`}><Icon name="print" size={20} /> Print the shopping checklist</Link></li>
           <li><Link href="/local-food-network"><Icon name="map" size={20} /> Find local food suppliers</Link></li>
-          <li><Link href="/barcode-challenge#labels"><Icon name="label" size={20} /> How to read a label</Link></li>
           <li><Link href="/members/library"><Icon name="book" size={20} /> Your guides in My Library</Link></li>
           <li><Link href="/members#contact"><Icon name="people" size={20} /> Ask Lee and Trisha</Link></li>
           <li><Link href="/community"><Icon name="heart" size={20} /> Community</Link></li>
@@ -389,31 +419,7 @@ function ChallengeDashboard() {
         {finished ? <FinalAssessment data={data} /> : <p>Your final assessment opens on Day 30{summary.completionDate ? ` (${longDate(summary.completionDate)})` : ''}. Completing the challenge never depends on it.</p>}
       </section>
 
-      {finished && (
-        <section className="dashboard-card bc-wide bc-finish" aria-labelledby="finish-heading">
-          <h2 id="finish-heading">{summary.status === 'completed' ? 'Your 30-day summary' : 'Ready to finish?'}</h2>
-          {summary.status === 'completed' ? (
-            <>
-              <p>You completed the challenge on {new Date(participant.completedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. {data.milestones.filter((item) => item.state === 'done').length} of {data.milestones.length} check-points recorded.</p>
-              {data.final && (
-                <ul className="bc-summary">
-                  {finalAssessment.filter((question) => data.final.answers[question.key]).map((question) => <li key={question.key}><span>{question.label}</span><strong>{data.final.answers[question.key]}</strong></li>)}
-                </ul>
-              )}
-              <div className="button-row">
-                <a className="member-button" href="/api/barcode-challenge/certificate" download>Download your certificate</a>
-                <Link className="member-button secondary" href="/members/progress">See all my progress</Link>
-              </div>
-              <p className="bc-small">The certificate recognises taking part and completing the challenge. It is not a medical achievement.</p>
-            </>
-          ) : (
-            <>
-              <p>You have reached Day 30. Mark the challenge as complete whenever you are ready — with or without the final assessment.</p>
-              <button className="member-button" type="button" disabled={Boolean(status.busy)} onClick={() => run('complete', {}, 'Congratulations on completing the challenge!')}>Mark as complete</button>
-            </>
-          )}
-        </section>
-      )}
+      {summary.status !== 'completed' && results}
 
       <section className="dashboard-card" id="share" aria-labelledby="share-heading">
         <h2 id="share-heading">Share your experience</h2>
@@ -434,22 +440,22 @@ function ChallengeDashboard() {
 
       <YourAnswers data={data} />
     </div>
+    </>
   );
 }
 
 export default function MyBarcodeChallenge() {
-  // Reuses the member session check: signed-out visitors are sent to log in.
-  const { loading, error } = useMemberData('/api/member?summary=1');
+  const { user, loading } = useAuth();
   return (
     <Layout>
-      <SEO title="My Barcode | Unboxed Together" description="Your private 30-Day Barcode Challenge dashboard." path="/members/barcode-challenge" noindex />
+      <SEO title="My Barcode | Unboxed Together" description="Your private 30-Day Barcode Challenge dashboard." path={AREA_PATH} noindex />
       <div className="member-page">
         <header className="member-hero compact">
           <p className="member-kicker">Your member space</p>
           <h1>My Barcode</h1>
-          <p>Your 30-Day Barcode Challenge: registration, start date, guide, check-ins and progress. <Link href="/members">← Back to my dashboard</Link></p>
+          <p>Your 30-Day Barcode Challenge: resources, guide, calendar, check-ins and progress. <Link href="/members">← Back to my dashboard</Link></p>
         </header>
-        {error ? <p className="onboarding-error" role="alert">{error}</p> : loading ? <BrandLoader label="Checking your membership…" /> : <ChallengeProvider><ChallengeDashboard /></ChallengeProvider>}
+        {loading ? <BrandLoader label="Checking your membership…" /> : user ? <ChallengeProvider><ChallengeDashboard /></ChallengeProvider> : <AccessPanel kind="challenge" path={AREA_PATH} />}
       </div>
     </Layout>
   );

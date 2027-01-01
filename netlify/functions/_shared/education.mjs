@@ -1,6 +1,7 @@
 import { getDatabase } from '@netlify/database';
 import { getStore } from '@netlify/blobs';
 import { createHash } from 'node:crypto';
+import { privateHeaders } from './access.mjs';
 
 const db = getDatabase();
 export const query = async (sql, params = []) => (await db.pool.query(sql, params)).rows;
@@ -21,7 +22,7 @@ export async function transaction(work) {
 
 export const FREE_GUIDE = 'barcode-free-information-guide';
 export const PAID_GUIDE = '30-day-barcode-challenge-complete-guide';
-export const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff', Vary: 'Cookie' };
+export { privateHeaders };
 export const json = (body, status = 200) => Response.json(body, { status, headers: privateHeaders });
 export const isSameOrigin = (request) => request.headers.get('origin') === new URL(request.url).origin;
 export const publications = () => getStore({ name: 'education-publications', consistency: 'strong' });
@@ -85,6 +86,11 @@ export const subscriptionAccessStates = `'active','trialing','past_due'`;
 export const eligible = `WITH access_sources AS (
   SELECT e.user_id,e.product,e.source,e.version_id,e.includes_updates,e.granted_at
   FROM education_entitlements e WHERE e.user_id=$1 AND e.revoked_at IS NULL AND (e.expires_at IS NULL OR e.expires_at > now())
+    -- The free guide comes with taking part, so it pauses while someone is
+    -- withdrawn and returns when they rejoin. Bought, complimentary and
+    -- membership access is never affected by the challenge.
+    AND (e.product<>'${FREE_GUIDE}' OR e.source<>'free' OR EXISTS (
+      SELECT 1 FROM challenge_participants cp WHERE cp.user_id=e.user_id AND cp.challenge_id='barcode-30' AND cp.status<>'withdrawn'))
   UNION ALL
   SELECT p.id,b.product,'membership',NULL,true,p.created_at FROM profiles p
   JOIN education_membership_benefits b ON b.tier_id=p.membership_tier

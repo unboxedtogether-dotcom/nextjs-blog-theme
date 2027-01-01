@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { exampleLabel } from '../../utils/barcode-challenge/content-food.mjs';
 
 // An interactive fictional label: select any ingredient to see why it is there.
-export default function LabelExplorer() {
+export default function LabelExplorer({ label: exampleLabel }) {
   const [active, setActive] = useState(0);
   const item = exampleLabel.ingredients[active];
   return (
@@ -31,12 +30,7 @@ export default function LabelExplorer() {
         <p>{item.why}</p>
         <div className="bc-label__notice">
           <strong>What to notice on this label</strong>
-          <ul>
-            <li>Three different sugars (glucose syrup, sugar, honey) — 27 g per 100 g is “high” (red) on a traffic-light label.</li>
-            <li>“Made with wholegrain oats” is true, and fibre is a genuine plus.</li>
-            <li>“No artificial colours” is true, but says nothing about sugar.</li>
-            <li>The serving size is the whole bar — check whether that matches what you eat.</li>
-          </ul>
+          <ul>{exampleLabel.notice.map((point) => <li key={point}>{point}</li>)}</ul>
         </div>
       </div>
     </div>

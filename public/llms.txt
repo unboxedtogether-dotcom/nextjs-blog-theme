@@ -19,7 +19,7 @@ Unboxed Together is run by Unboxed.Together Ltd and was founded by Lee Jones and
 
 - [Food Database](https://unboxedtogether.com/additives): Search ingredients, additives and E numbers, with explanations of what each one is and why it is used
 - [Food Database: ingredients](https://unboxedtogether.com/additives?type=ingredients): The same search, limited to everyday ingredients
-- [The 30-Day Barcode Challenge](https://unboxedtogether.com/barcode-challenge): A free challenge about reading labels and understanding ingredients, additives and gut health, with recipes, a food swap library and references
+- [The 30-Day Barcode Challenge](https://unboxedtogether.com/barcode-challenge): A free challenge about reading labels and understanding ingredients, additives and gut health, and noticing how you feel. The introduction is public; the full guide, lessons, recipes and tools open when a member joins for free
 
 ## Library and book
 

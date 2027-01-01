@@ -1,5 +1,4 @@
-import { CAMPAIGN } from './campaign.mjs';
-// Additives, food origins, labels, swaps, recipes, preparation and FAQs.
+// Additives, food origins, labels, swaps, recipes and preparation.
 // Factual, balanced and non-alarming: approved additives have passed safety
 // assessment at the levels permitted; research questions are labelled as such.
 
@@ -311,6 +310,12 @@ export const exampleLabel = {
   ],
   serving: 'Per bar (70 g)',
   claims: ['Made with wholegrain oats', 'Source of fibre', 'No artificial colours'],
+  notice: [
+    'Three different sugars (glucose syrup, sugar, honey) — 27 g per 100 g is “high” (red) on a traffic-light label.',
+    '“Made with wholegrain oats” is true, and fibre is a genuine plus.',
+    '“No artificial colours” is true, but says nothing about sugar.',
+    'The serving size is the whole bar — check whether that matches what you eat.',
+  ],
 };
 
 export const labelTopics = [
@@ -449,21 +454,6 @@ export const plateGroups = [
 
 export const vegetarianProteins = ['Eggs', 'Beans', 'Lentils', 'Natural dairy', 'Tofu or other plant protein'];
 
-export const faqs = [
-  { q: 'When does the challenge start?', a: `We start together on ${CAMPAIGN.launchLabel} (midnight UK time). Register now so your guide and member area are ready on day one. If that date does not suit you, you can choose your own start date in My Barcode.` },
-  { q: 'What if I cannot afford to shop at a farm shop?', a: 'You do not need to. Supermarket staples — eggs, oats, frozen vegetables, tinned beans and tomatoes, potatoes, rice and chicken thighs — are some of the best-value foods there are. The challenge is about reading labels and cooking simply, wherever you shop.' },
-  { q: 'Can I buy food from supermarkets?', a: 'Yes. Shop where it suits your budget and routine. Local suppliers are worth exploring, not required.' },
-  { q: 'Can I eat foods that have barcodes?', a: 'Yes. The barcode is a reminder to read the label, not a ban. Milk, plain oats, rice, tinned beans and frozen vegetables all have barcodes and all fit the challenge.' },
-  { q: 'What if I do not cook very often?', a: 'Start with one meal a day. The three meals in the guide need no special skills, and the Sunday preparation guide shows how two hours can cover several days.' },
-  { q: 'Can I participate as a vegetarian?', a: 'Yes. Use eggs, dairy, beans, lentils, tofu, nuts and seeds as your protein. Vegans can take part too; pay attention to vitamin B12, iodine, iron and omega-3 (see the NHS vegan diet guidance).' },
-  { q: 'Can I adapt the challenge for my family?', a: 'Yes. The plate idea works for everyone; adjust portions for age and appetite. Children’s needs differ from adults’, so avoid restricting food groups for children.' },
-  { q: 'What if I miss a day?', a: 'Nothing is lost. Missing a day, or eating something heavily processed, is not failure — just carry on. The challenge is about noticing, not perfection.' },
-  { q: 'What if I do not notice a difference?', a: 'That is a valid and useful result. Please still tell us. Many things affect how we feel, and not everyone will notice a change.' },
-  { q: 'Can I continue after 30 days?', a: 'Of course. Keep the changes that worked for you, and keep using your weekly check-ins if you find them useful.' },
-  { q: 'What if I have an existing medical condition?', a: 'Talk to your GP, specialist or a registered dietitian before making substantial changes to what you eat, especially if you have diabetes, kidney disease, a digestive condition, a history of eating disorders, or are pregnant or breastfeeding. Never change prescribed medication because of this challenge.' },
-  { q: 'How is my personal information used?', a: 'Joining records your participation, start date and guide downloads so we can show your dashboard. Health and wellbeing questions are optional and only stored with your separate, explicit consent. Only you and named Unboxed Together staff can see your individual answers; we never sell or share them. Team analytics are aggregated, and small groups are hidden. You can withdraw at any time. See our Privacy Policy for full details.' },
-];
-
 export const challengeSteps = [
   { title: 'Shop simple', body: 'Try a local farm shop, market or your usual shop. Pick your protein, potatoes and two seasonal vegetables. Shop where it suits your budget.' },
   { title: 'Check the label', body: 'Use the barcode as a cue to read the label. Simple staples like milk, plain oats and tinned beans can still fit.' },
@@ -481,3 +471,23 @@ export const challengeEncourages = [
   'Read ingredient labels',
   'Notice your sleep, mood, energy, focus and digestion',
 ];
+
+// Wording the plate builder uses to turn choices into a meal idea.
+export const plateCook = {
+  protein: {
+    Beef: 'pan-fried or slow-cooked beef', Chicken: 'roast or pan-fried chicken', Fish: 'baked fish', Eggs: 'two eggs, fried or scrambled',
+    Beans: 'warm beans in tomato sauce', Lentils: 'a simple lentil stew', 'Natural dairy': 'plain yoghurt or a little cheese', 'Tofu or other plant protein': 'crispy pan-fried tofu',
+  },
+  fuel: {
+    Potatoes: 'potatoes roasted or boiled with their skins on', Rice: 'rice', Oats: 'porridge oats', 'Sweet potatoes': 'baked sweet potato',
+    'Sourdough bread': 'a slice of sourdough', Pasta: 'pasta', 'Other grains': 'a wholegrain such as barley or bulgur wheat',
+  },
+  colour: {
+    Carrots: 'carrots', Cabbage: 'shredded cabbage', Broccoli: 'steamed broccoli', Peas: 'peas', Spinach: 'wilted spinach',
+    'Seasonal vegetables': 'whatever vegetables are in season', Fruit: 'fruit on the side',
+  },
+  fat: {
+    'Extra virgin olive oil': 'a drizzle of extra virgin olive oil', 'Nuts and seeds': 'a sprinkle of nuts or seeds', Avocado: 'some sliced avocado',
+    'A little butter or ghee': 'a little butter or ghee',
+  },
+};

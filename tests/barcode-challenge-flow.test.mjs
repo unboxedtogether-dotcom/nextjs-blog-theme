@@ -52,7 +52,7 @@ describe('barcode challenge and local food network', () => {
     owner = new pg.Client({ connectionString: url });
     await owner.connect();
     await owner.query('INSERT INTO member_admins (email, added_by) VALUES ($1, $2)', [admin.email, 'test']);
-    await verifyEmail(owner, admin);
+    for (const person of [admin, memberA, memberB]) await verifyEmail(owner, person);
     [{ today }] = (await owner.query("SELECT to_char(timezone('Europe/London', NOW()), 'YYYY-MM-DD') AS today")).rows;
     const load = async (name) => (await import(`../netlify/functions/${name}.mjs`)).default;
     fn = {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import AccessPanel from '../access/AccessPanel';
 
 // Shared pieces for the Food Database search page and both detail layouts.
 
@@ -162,21 +163,25 @@ export function DetailTopBar() {
   );
 }
 
-export function MembersOnly({ preview, path }) {
+export function MembersOnly({ preview, path, need }) {
   return (
     <article className="food-detail-card">
       <header className="food-hero">
-        <div className="food-hero-badges"><TypeBadge type={preview.type} />{preview.eNumber && <span className="food-enumber">{preview.eNumber}</span>}</div>
-        <h1>{preview.name}</h1>
-        {preview.category && <p className="food-hero-category">{preview.category}</p>}
-        {preview.summary && <p className="food-hero-lead">{preview.summary}</p>}
+        <div className="food-hero-main">
+          <div className="food-hero-badges"><TypeBadge type={preview.type} />{preview.eNumber && <span className="food-enumber">{preview.eNumber}</span>}</div>
+          <h1>{preview.name}</h1>
+          {preview.category && <p className="food-hero-category">{preview.category}</p>}
+          {preview.summary && <p className="food-hero-lead">{preview.summary}</p>}
+        </div>
       </header>
-      <section className="additive-access-panel">
-        <p className="additive-eyebrow">Member breakdown</p>
-        <h3>See the full Unboxed breakdown</h3>
-        <p>Create a free account to view the complete {typeLabels[preview.type].toLowerCase()} record and begin building your own clearer picture of food, focus, mood, sleep and digestion.</p>
-        <div><Link className="member-button" href="/signup">Join free</Link><Link className="member-button secondary" href={`/login?next=${encodeURIComponent(path)}`}>Log in</Link></div>
-      </section>
+      {preview.safety?.length > 0 && (
+        <section className="food-essentials" aria-labelledby="food-essentials-title">
+          <h2 id="food-essentials-title">Essential safety information</h2>
+          <dl>{preview.safety.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
+          <p>Always check the label on the product itself, especially if you have an allergy.</p>
+        </section>
+      )}
+      <AccessPanel need={need} path={path} />
     </article>
   );
 }

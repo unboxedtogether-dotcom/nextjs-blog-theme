@@ -119,7 +119,6 @@ function AdditiveProfile({ record }) {
           <Field label="Sources" value={sourceNames.join(' · ')} />
           <Field label="Last reviewed" value={formatReviewed(record.last_reviewed)} />
         </div>
-        {record.evidence_notes && <div className="food-note"><Icon name="info" /><div><h3>Research notes</h3><p>{record.evidence_notes}</p></div></div>}
         <ol className="food-references">
           {referenceLinks(record).map(([url, label]) => (
             <li key={url}><a href={url} target="_blank" rel="noopener noreferrer"><Icon name="link" /><span><strong>{label}</strong><small>{url}</small></span></a></li>
@@ -152,7 +151,7 @@ export default function AdditivePage() {
           {status === 'loading' && <BrandLoader label="Loading additive…" />}
           {status === 'missing' && <section className="additive-empty-state"><h2>We couldn’t find that additive</h2><p>It may have been renamed or is still being reviewed. Try searching for its name or E number above.</p></section>}
           {status === 'error' && <section className="additive-error" role="alert"><strong>We couldn’t load this additive.</strong><p>{error}</p></section>}
-          {status === 'ready' && (data.authenticated ? <AdditiveProfile record={data.record} /> : <MembersOnly preview={data.preview} path={path} />)}
+          {status === 'ready' && (data.authenticated ? <AdditiveProfile record={data.record} /> : <MembersOnly preview={data.preview} path={path} need={data.need} />)}
         </div>
       </div>
     </Layout>

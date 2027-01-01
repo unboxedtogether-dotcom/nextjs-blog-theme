@@ -152,7 +152,8 @@ export default function MembershipInvite({ suppressBanner=false }) {
   const [returning, setReturning] = useState(() => session.returning);
   const lastTyped = useRef(0);
   const pathname = router.pathname;
-  const quiet = isQuietPath(pathname) || pathname==='/education/[slug]';
+  // The challenge page has its own join button, so a second one only competes.
+  const quiet = isQuietPath(pathname) || pathname==='/education/[slug]' || pathname==='/barcode-challenge';
 
   const updateBanner = (value) => { session.banner = value; setShowBanner(value); };
 

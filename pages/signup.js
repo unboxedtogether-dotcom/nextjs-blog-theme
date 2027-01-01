@@ -10,7 +10,7 @@ import { useAuth } from '../components/auth/auth-context';
 import { educationReturnPath, friendlyAuthError, isAlreadyRegisteredError, safeReturnPath } from '../utils/auth-errors';
 import { rememberAccount } from '../utils/member-cookie';
 import { loginHref, rememberReturnPath } from '../utils/membership-prompt';
-import { CHALLENGE_JOIN_PATH, hasChallengeIntent } from '../utils/barcode-challenge/intent';
+import { CHALLENGE_JOIN_PATH, hasChallengeIntent, isChallengeReturn, rememberChallengeIntent } from '../utils/barcode-challenge/intent';
 
 export default function Signup() {
   const router = useRouter();
@@ -24,6 +24,9 @@ export default function Signup() {
   // questionnaire can offer a way back once it is finished. Same-site paths only.
   const returnTo = safeReturnPath(router.query.next, '');
   const educationReturn=educationReturnPath(returnTo);
+  // Arriving from a challenge page counts as asking to join it, so the email
+  // link returns there. It is only a destination: joining is still a click.
+  useEffect(() => { if (isChallengeReturn(returnTo)) rememberChallengeIntent(); }, [returnTo]);
   useEffect(() => { if (router.isReady && !loading && user) router.replace(educationReturn || (hasChallengeIntent() ? CHALLENGE_JOIN_PATH : '/members')); }, [educationReturn, loading, user, router]);
 
   const submit = async (event) => {

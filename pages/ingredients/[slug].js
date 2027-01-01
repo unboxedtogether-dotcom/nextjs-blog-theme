@@ -206,7 +206,7 @@ export default function IngredientPage() {
           {status === 'loading' && <BrandLoader label="Loading ingredient…" />}
           {status === 'missing' && <section className="additive-empty-state"><h2>We couldn’t find that ingredient</h2><p>It may have been renamed or is still being reviewed. Try searching for it above.</p></section>}
           {status === 'error' && <section className="additive-error" role="alert"><strong>We couldn’t load this ingredient.</strong><p>{error}</p></section>}
-          {status === 'ready' && (data.authenticated ? <IngredientProfile record={data.record} /> : <MembersOnly preview={data.preview} path={path} />)}
+          {status === 'ready' && (data.authenticated ? <IngredientProfile record={data.record} /> : <MembersOnly preview={data.preview} path={path} need={data.need} />)}
         </div>
       </div>
     </Layout>

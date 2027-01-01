@@ -6,13 +6,17 @@ import { useAuth } from '../../components/auth/auth-context';
 import Layout from '../../components/Layout';
 import SEO from '../../components/SEO';
 import { Cover,educationRequest,freeGuide,priceLabel,useEducation } from '../../components/education/Publications';
+import { challengeCta,isTakingPart } from '../../utils/barcode-challenge/cta.mjs';
+import { rememberChallengeIntent } from '../../utils/barcode-challenge/intent';
 import { joinHref,loginHref } from '../../utils/membership-prompt';
 
 import { rememberCheckout, trackItem } from '../../utils/analytics.mjs';
 
 export default function Publication() {
   const router=useRouter();
-  const {user,loading}=useAuth();
+  const {user,loading,member}=useAuth();
+  const challengeStatus=member?.challenge?.status;
+  const guideCta=challengeCta({signedIn:Boolean(user),status:isTakingPart(challengeStatus)?null:challengeStatus});
   const slug=typeof router.query.slug==='string'?router.query.slug:'';
   const path=`/education/${slug}`;
   const lastViewed = useRef(null);
@@ -70,7 +74,7 @@ export default function Publication() {
             {product.price_type==='paid' && <p>For help with payment, refunds or access, contact <a href="mailto:support@unboxedtogether.com">support@unboxedtogether.com</a>. <Link href="/terms">Website terms</Link>.</p>}
             {payment==='cancelled' && <p role="status">Checkout was closed. You can resume your purchase when ready.</p>}
             {processing && !owned && <p role="status">Your payment is being checked. Nothing unlocks until Stripe confirms it. <Link href="/members/purchases">Check your payments</Link>.</p>}
-            {owned ? <Link className="edu-button" href={product.online?`/members/reader/${slug}`:'/members/library'}>{product.online?'Read guide':'Open in My Library'}</Link> : product.preview_only ? <p><strong>Preview only.</strong> Review the listing and reading terms here. Checkout is not available for this draft.</p> : slug===freeGuide ? <Link className="edu-button" href="/barcode-challenge#join">Get free guide</Link> : !processing && (product.price_type==='free' || (product.payment_configured && data.checkout)) ? user ? <>
+            {owned ? <Link className="edu-button" href={product.online?`/members/reader/${slug}`:'/members/library'}>{product.online?'Read guide':'Open in My Library'}</Link> : product.preview_only ? <p><strong>Preview only.</strong> Review the listing and reading terms here. Checkout is not available for this draft.</p> : slug===freeGuide ? <>{isTakingPart(challengeStatus) ? <button type="button" className="edu-button" onClick={acquire} disabled={busy}>{busy?'Please wait…':'Add to My Library'}</button> : <><p>This guide comes with the free 30-Day Barcode Challenge. Join the challenge to unlock it.</p><Link className="edu-button" href={guideCta.href} onClick={user?undefined:rememberChallengeIntent}>{guideCta.label}</Link></>}</> : !processing && (product.price_type==='free' || (product.payment_configured && data.checkout)) ? user ? <>
               {product.price_type==='paid' && <label className="edu-checkbox"><input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} /> I have reviewed the total and the publication’s access conditions.</label>}
               {product.price_type==='paid' && data.live && <><label className="edu-checkbox"><input type="checkbox" checked={immediate} onChange={(event) => setImmediate(event.target.checked)} /> I expressly request access to the digital content as soon as payment is confirmed.</label><label className="edu-checkbox"><input type="checkbox" checked={cancellation} onChange={(event) => setCancellation(event.target.checked)} /> I acknowledge that I lose my right to cancel once supply of the digital content begins. My statutory rights for faulty or misdescribed content are unaffected.</label></>}
               <button type="button" className="edu-button" onClick={acquire} disabled={busy || (product.price_type==='paid' && (!checked || (data.live && (!immediate || !cancellation))))}>{busy?'Please wait…':product.price_type==='free'?'Get free guide':'Buy now'}</button>

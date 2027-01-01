@@ -9,10 +9,9 @@ import ContactForm from './ContactForm';
 import InterestLinkCard from './InterestLinkCard';
 import { BrandImage } from '../BrandLogo';
 import { memberTypes } from '../../utils/member-types.mjs';
+import { challengeCta,isTakingPart } from '../../utils/barcode-challenge/cta.mjs';
 import { CAMPAIGN } from '../../utils/barcode-challenge/campaign.mjs';
 import { dateLabel,useEducation } from '../education/Publications';
-
-const sectionLinks = [['#my-profile', 'My profile'], ['#my-welcome-form', 'Welcome form'], ['#contact', 'Help & contact']];
 
 function ProfileSummary({ profile, about, onEdit }) {
   const empty = !profile.bio && !about.interests && !about.reasons.length;
@@ -35,7 +34,9 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
   const memberType = memberTypes[initial.memberType] ? initial.memberType : 'free';
   const {data:resources}=useEducation('/api/education/library');
   const {data:challenge}=useEducation('/api/barcode-challenge');
-  const challengeStatus=({registered:'Registered',scheduled:'Scheduled',active:'In progress',completed:'Completed',withdrawn:'Withdrawn'})[challenge?.participant?.status];
+  const status=challenge?.participant?.status || null;
+  const challengeStatus=({registered:'Registered',scheduled:'Scheduled',active:'In progress',completed:'Completed',withdrawn:'Withdrawn'})[status];
+  const challengeButton=challengeCta({signedIn:true,status});
 
   return (
     <Layout>
@@ -52,30 +53,24 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
             {initial.isAdmin && <p><Link className="member-button" href="/members/admin">Open admin / team area →</Link></p>}
           </div>
         </header>
-        <nav className="dashboard-nav" aria-label="Dashboard sections">
-          <a href="#my-health-journey">My Health Journey</a>
+        <nav className="dashboard-nav" aria-label="Member sections">
           <Link href="/members/profile">My Account</Link>
           <Link href="/members/library">My Library</Link>
           <Link href="/members/barcode-challenge">My Barcode</Link>
-          <Link href="/members/progress">My Progress</Link>
-          <Link href="/members/forms">My forms &amp; assessments</Link>
-          <Link href="/members/refer-a-friend">Refer a friend</Link>
-          {sectionLinks.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
+          <Link href="/members/progress">My Health Journey</Link>
         </nav>
 
         <div className="dashboard-layout">
           <div id="my-progress" className="dashboard-wide"><HealthJourneyCard progress={initial.progress} /></div>
-          <Link className="dashboard-card dashboard-card-primary" href="/members/barcode-challenge">
+          <Link className="dashboard-card dashboard-card-primary" href={challengeButton.href}>
             <span>My Barcode</span>
             <h2>The 30-Day Barcode Challenge</h2>
-            {challengeStatus && challengeStatus !== 'Withdrawn' ? <>
+            {isTakingPart(status) ? <>
               <p><strong>✓ {challengeStatus}</strong>{challenge.participant.startDate && ` · Start ${dateLabel(challenge.participant.startDate)}`}</p>
-              <p>{challenge.participant.startDate ? 'Your guide, calendar and check-ins are ready in My Barcode.' : `We start together on ${CAMPAIGN.launchLabel}. Confirm your start date in My Barcode.`}</p>
-              <strong>Open My Barcode →</strong>
-            </> : <>
-              <p>Starts {CAMPAIGN.launchLabel}. Join for free, get the Barcode Challenge Free Information Guide and start with everyone — or choose your own date.</p>
-              <strong>{challengeStatus === 'Withdrawn' ? 'Rejoin the challenge →' : 'Register for the challenge →'}</strong>
-            </>}
+              <p>{challenge.participant.startDate ? 'Your guide, lessons, meal ideas, calendar and check-ins are ready in My Barcode.' : `We start together on ${CAMPAIGN.launchLabel}. Confirm your start date in My Barcode.`}</p>
+            </> : status === 'withdrawn' ? <p>You have withdrawn. Your earlier record is kept, and you can rejoin whenever you like.</p>
+              : <p>Starts {CAMPAIGN.launchLabel}. Join for free to unlock your complete guide, lessons, meal ideas and tools, and start with everyone — or choose your own date.</p>}
+            <strong>{challengeButton.label} →</strong>
           </Link>
 
           <section className="dashboard-card" aria-labelledby="dashboard-library"><span>My overview</span><h2 id="dashboard-library">Recently added to My Library</h2>

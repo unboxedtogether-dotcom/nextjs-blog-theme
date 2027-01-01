@@ -7,7 +7,8 @@ import AuthShell from '../components/auth/AuthShell';
 import FormMessage from '../components/auth/FormMessage';
 import SEO from '../components/SEO';
 import { useAuth } from '../components/auth/auth-context';
-import { educationReturnPath, friendlyAuthError, isBadLoginError, isUnconfirmedError, safeReturnPath } from '../utils/auth-errors';
+import { friendlyAuthError, isBadLoginError, isUnconfirmedError, safeReturnPath } from '../utils/auth-errors';
+import { challengeSignupHref, isChallengeReturn } from '../utils/barcode-challenge/intent';
 import { joinHref } from '../utils/membership-prompt';
 
 export default function Login() {
@@ -16,7 +17,6 @@ export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [status, setStatus] = useState({ busy: false, error: '' });
   const destination = safeReturnPath(router.query.next);
-  const productDestination=educationReturnPath(destination);
 
   useEffect(() => { if (!loading && user) router.replace(destination); }, [loading, user, destination, router]);
   // Browsers block sign-in cookies when the site is shown inside another
@@ -42,7 +42,7 @@ export default function Login() {
   return (
     <>
       <SEO title="Log in | Unboxed Together" description="Log in to your Unboxed Together member account." path="/login" />
-      <AuthShell eyebrow="Member access" title="Welcome back" intro="Pick up where you left off with the additive library and your own starting point." footer={<p>New here? <Link href={productDestination?joinHref(productDestination):'/signup'}>Join free</Link></p>}>
+      <AuthShell eyebrow="Member access" title="Welcome back" intro="Pick up where you left off with the additive library and your own starting point." footer={<p>New here? <Link href={isChallengeReturn(destination)?challengeSignupHref:joinHref(destination)}>Join free</Link></p>}>
         {embedded && <p className="form-message" role="alert">This page is open inside another window, where your browser blocks sign-in. <a href={typeof window === 'undefined' ? '/login' : window.location.href} target="_blank" rel="noopener noreferrer">Open Unboxed Together in a new tab</a> to log in.</p>}
         <form className="auth-form" onSubmit={submit}>
           <FormMessage error={status.error} success={router.query.expired && !status.error ? 'Your session has ended. Please log in again to continue.' : ''} />

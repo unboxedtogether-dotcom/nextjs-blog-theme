@@ -42,7 +42,7 @@ export default function LocalFoodNetwork() {
                 <p>Approval means inclusion in our directory based on the criteria above. It is not a food safety certification, and it does not guarantee the nutritional quality of every product. Food hygiene ratings are published by the <a href="https://ratings.food.gov.uk/" target="_blank" rel="noopener noreferrer">Food Standards Agency<span className="sr-only"> (opens in a new tab)</span></a>.</p>
               </div>
             </div>
-            <p><Link href="/barcode-challenge#source">Learn what to ask your farmer →</Link></p>
+            <p><Link href="/barcode-challenge">Learn what to ask your farmer in the free 30-Day Barcode Challenge →</Link></p>
           </section>
         </div>
       </div>

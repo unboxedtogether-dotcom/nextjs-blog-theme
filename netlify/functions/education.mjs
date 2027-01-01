@@ -2,6 +2,7 @@ import { FOOD_GUIDE } from './_shared/food-intelligence-price.mjs';
 import { getUser } from '@netlify/identity';
 import { authoriseAdmin, ensureProfile,withMemberAccess } from './_shared/member-access.mjs';
 import { addFreeChallengeGuide, approvedBytes, audit, canCheckout, catalogueJoins, catalogueProjection,deployContext, eligible, FREE_GUIDE, PAID_GUIDE, grant, isSameOrigin, json, liveCheckoutEnabled, privateHeaders, publications, publicProduct, query, safeSlug, syncBenefits, transaction, uuid } from './_shared/education.mjs';
+import { isVerified, requireParticipant, requireVerifiedMember } from './_shared/access.mjs';
 import { buildGuide } from './barcode-guide.mjs';
 import { ensureSandboxCatalogue } from './_shared/sandbox-catalogue.mjs';
 
@@ -19,7 +20,7 @@ async function cardOwnership(user, cards) {
 async function versionAccess(userId, slug, version) {
   const [access] = await query(`${eligible} SELECT e.*,p.title,p.online,p.downloadable,p.printable,p.watermark,l.reference
     FROM eligible_versions e JOIN education_products p ON p.slug=e.product JOIN education_licences l ON l.product=e.product AND l.user_id=$1
-    WHERE e.product=$2 AND ($3::uuid IS NULL OR e.version_id=$3) ORDER BY e.published_at DESC LIMIT 1`, [userId,slug,version]);
+    WHERE e.product=$2 AND ($3::uuid IS NULL OR e.version_id=$3) ORDER BY e.published_at DESC,(e.source='free') LIMIT 1`, [userId,slug,version]);
   return access;
 }
 
@@ -29,7 +30,8 @@ async function reader(request, user, slug, action, url) {
   const preview = url.searchParams.get('preview') === '1' && Boolean(await authoriseAdmin(user));
   const access = preview ? (await query(`SELECT v.*,v.id AS version_id,p.title,p.online,p.downloadable,p.printable,p.watermark
     FROM education_versions v JOIN education_products p ON p.slug=v.product WHERE v.product=$1 AND ($2::uuid IS NULL OR v.id=$2) ORDER BY uploaded_at DESC LIMIT 1`, [slug,version]))[0] : await versionAccess(user.id, slug, version);
-  if (!access) {
+  // Free resources need a confirmed email address; paid and granted ones do not.
+  if (!access || (!preview && access.source === 'free' && !await isVerified(user))) {
     if (action === 'page' || action === 'download') await audit(query,user.id,'reader_denied',slug);
     return json({ error: 'This edition is not available in your library.' }, 403);
   }
@@ -155,11 +157,14 @@ export default async function education(request,context) {
     }
     if (resource === 'claim' && safeSlug(slug) && request.method === 'POST') {
       if (slug === FREE_GUIDE) {
-        const [history] = await query(`SELECT 1 FROM challenge_participants WHERE user_id=$1 AND challenge_id='barcode-30' AND first_guide_download_at IS NOT NULL`,[user.id]);
-        if (!history) return json({ join:'/barcode-challenge#join' },409);
+        const access = await requireParticipant();
+        if (access.need === 'join' || access.need === 'rejoin') return json({ join:'/barcode-challenge#join',need:access.need },409);
+        if (access.response) return access.response;
         await addFreeChallengeGuide(user.id);
         return json({ ok:true });
       }
+      const member = await requireVerifiedMember();
+      if (member.response) return member.response;
       const claimed = await transaction(async (execute) => {
         const [version] = await execute(`SELECT v.id,p.updates_included FROM education_products p JOIN education_versions v ON v.product=p.slug WHERE p.slug=$1 AND ${publicProduct} AND p.price_type='free' AND v.published_at <= now() ORDER BY v.published_at DESC LIMIT 1`,[slug]);
         if (!version) return false;

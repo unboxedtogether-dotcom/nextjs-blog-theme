@@ -34,7 +34,7 @@ before(async () => {
   store=await import('../netlify/functions/_shared/education.mjs');
   await store.query('INSERT INTO profiles(id,display_name) VALUES($1,$2),($3,$4)',[first.sub,'First Reader',second.sub,'Second Reader']);
   await store.query('INSERT INTO member_admins(email,added_by) VALUES($1,$2)',[admin.email,'test']);
-  await verifyEmail(store, admin);
+  for (const person of [admin,first,second]) await verifyEmail(store, person);
 });
 
 after(async () => {delete globalThis.netlifyIdentityContext;await database?.stop();});
@@ -145,6 +145,8 @@ test('reader notes, bookmarks and reading position stay private and cross-origin
   const [version]=await store.query('SELECT id FROM education_versions WHERE product=$1',[store.FREE_GUIDE]);
   await store.transaction((execute) => store.grant(execute,{userId:second.sub,product:store.FREE_GUIDE,source:'free',sourceRef:'test-reader',version:version.id}));
   const base=`/api/education/publication/${store.FREE_GUIDE}`;
+  assert.equal((await call(education,second,`${base}/reader`)).status,403,'a stored free grant is not enough without taking part');
+  await store.query(`INSERT INTO challenge_participants(user_id,challenge_id) VALUES($1,'barcode-30')`,[second.sub]);
   assert.equal((await call(education,first,`${base}/save?page=2`,{note:'My private note',bookmarked:true})).status,200);
   assert.equal((await call(education,first,`${base}/save?page=2`,{})).status,200);
   assert.equal((await call(education,first,`${base}/save?page=2`,{note:'cross-site'},'https://other.test')).status,403);

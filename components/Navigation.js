@@ -9,9 +9,9 @@ import BrandLogo from './BrandLogo';
 import MemberAvatar from './members/MemberAvatar';
 
 // The member menu: the hubs members use. Purchases, billing and membership
-// live inside My Account; check-ins and forms are reached from My Progress
-// and My Barcode. Team (admin) access is a separate link, not in this list.
-const account = [['/members','My Dashboard'],['/members/profile','My Account'],['/members/library','My Library'],['/members/barcode-challenge','My Barcode'],['/members/progress','My Progress'],['/members/refer-a-friend','Refer a Friend']];
+// live inside My Account; check-ins and forms are reached from My Health
+// Journey and My Barcode. Team (admin) access is a separate link, not in this list.
+const account = [['/members','My Dashboard'],['/members/profile','My Account'],['/members/library','My Library'],['/members/barcode-challenge','My Barcode'],['/members/progress','My Health Journey'],['/members/refer-a-friend','Refer a Friend']];
 
 function Menu({label,children,align}) {
   const ref=useRef(null);
@@ -45,14 +45,12 @@ export default function Navigation() {
   const featured=links.filter((link) => link.group==='main');
   const [first,...rest]=featured;
   const displayName=member?.name || user?.name || user?.email?.split('@')[0] || 'My Account';
-  const accountLabel=user ? <span className="nav-account"><MemberAvatar name={displayName} version={member?.avatarVersion} fallbackSrc={user.pictureUrl} size="nav" decorative /><span className="nav-account__name">{displayName}</span><span className="sr-only"> – account menu</span></span> : "Sign In / Join";
+  const accountLabel=user ? <span className="nav-account"><MemberAvatar name={displayName} version={member?.avatarVersion} fallbackSrc={user.pictureUrl} size="nav" decorative /><span className="nav-account__name">{displayName}</span><span className="sr-only"> – account menu</span></span> : null;
   return <header className="site-header edu-header">
-    <div className="site-topbar"><BrandLogo /><Menu label={accountLabel} align>
-      {loading ? <li className="edu-menu-status">Checking account…</li> : user ? <>
+    <div className="site-topbar"><BrandLogo />{user ? <Menu label={accountLabel} align>
         {account.map(([href,label]) => <li key={href}><Link href={href} aria-current={router.pathname===href?'page':undefined}>{label}</Link></li>)}
         <li><button type="button" onClick={() => signOutCompletely()}>Sign Out</button></li>
-      </> : <><li><Link href={joinHref(router.asPath)}>Join for Free</Link></li><li><Link href={loginHref(router.asPath)}>Sign In</Link></li></>}
-    </Menu>{user && member?.isAdmin && <Link className="edu-team-link" href="/members/admin" aria-current={router.pathname==='/members/admin'?'page':undefined}>Team area</Link>}</div>
+    </Menu> : <div className={`nav-guest${loading?' is-checking':''}`}><Link href={loginHref(router.asPath)}>Sign In</Link><Link className="nav-guest__join" href={joinHref(router.asPath)}>Join for Free</Link></div>}{user && member?.isAdmin && <Link className="edu-team-link" href="/members/admin" aria-current={router.pathname==='/members/admin'?'page':undefined}>Team area</Link>}</div>
     <nav className="edu-main-nav" aria-label="Main navigation">
       {[...core.slice(0,2),...(first?[first]:[]),core[2],...rest].map((link) => <NavLink key={link.href} link={link} path={router.pathname} />)}
       {links.some((link) => link.group==='explore') && <Menu label="Explore" align>{links.filter((link) => link.group==='explore').map((link) => <li key={link.href}><NavLink link={link} path={router.pathname} /></li>)}</Menu>}

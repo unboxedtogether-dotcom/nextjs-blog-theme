@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addDays, daysBetween, effectiveStatus, progressSummary, milestoneStates, validateStartDate,
-  cleanFinalAnswers, suppress, ukToday, finalAssessment, CHALLENGE_DAYS,
+  suppress, ukToday, CHALLENGE_DAYS,
 } from '../utils/barcode-challenge/schedule.mjs';
+import { cleanFinalAnswers, finalAssessment } from '../netlify/functions/_shared/challenge-content/assessment.mjs';
 import { distanceMiles, slugify, safeUrl, ukPostcodePattern, formatDistance } from '../utils/food-network.mjs';
-import { references } from '../utils/barcode-challenge/references.mjs';
-import { nutrients } from '../utils/barcode-challenge/content-body.mjs';
-import { plateGroups, swapCategories } from '../utils/barcode-challenge/content-food.mjs';
+import { references } from '../netlify/functions/_shared/challenge-content/references.mjs';
+import { nutrients } from '../netlify/functions/_shared/challenge-content/body.mjs';
+import { plateGroups, swapCategories } from '../netlify/functions/_shared/challenge-content/food.mjs';
 
 test('cooking oil guidance and plate choices do not suggest rapeseed oil', () => {
   const oils = nutrients.find((nutrient) => nutrient.id === 'oils');
