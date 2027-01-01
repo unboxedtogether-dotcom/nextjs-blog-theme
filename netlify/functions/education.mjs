@@ -1,3 +1,4 @@
+import { FOOD_GUIDE } from './_shared/food-intelligence-price.mjs';
 import { getUser } from '@netlify/identity';
 import { authoriseAdmin, ensureProfile,withMemberAccess } from './_shared/member-access.mjs';
 import { addFreeChallengeGuide, approvedBytes, audit, canCheckout, catalogueJoins, catalogueProjection,deployContext, eligible, FREE_GUIDE, PAID_GUIDE, grant, isSameOrigin, json, liveCheckoutEnabled, privateHeaders, publications, publicProduct, query, safeSlug, syncBenefits, transaction, uuid } from './_shared/education.mjs';
@@ -101,10 +102,10 @@ export default async function education(request,context) {
     if (['catalogue','promotion','publication'].includes(resource)) await ensureSandboxCatalogue(deployment);
     const user = await getUser();
     if (resource === 'catalogue' && request.method === 'GET' && (!slug || safeSlug(slug))) {
-      const previewSlug = ['deploy-preview', 'branch-deploy', 'dev'].includes(deployment) ? PAID_GUIDE : null;
+      const previewSlugs = ['deploy-preview', 'branch-deploy', 'dev'].includes(deployment) ? [PAID_GUIDE,FOOD_GUIDE] : [];
       if (action === 'cover' || action === 'sample') {
         const [product] = await query(`SELECT p.cover_key,p.sample_key,p.preview_enabled,p.status,${publicProduct} AS visible FROM education_products p WHERE p.slug=$1`,[slug]);
-        const previewCover = action === 'cover' && slug === previewSlug && product?.status === 'draft';
+        const previewCover = action === 'cover' && previewSlugs.includes(slug) && product?.status === 'draft';
         const allowed = product?.visible || previewCover || (product && user && ((await versionAccess(user.id,slug,null)) || await authoriseAdmin(user)));
         const key = allowed && (action === 'cover' ? product.cover_key : product.visible && product.preview_enabled && product.sample_key);
         const type = key && assetType(key);
@@ -114,8 +115,8 @@ export default async function education(request,context) {
       }
       const cards = await query(`SELECT ${catalogueProjection},p.status='draft' AS preview_only
         FROM education_products p ${catalogueJoins}
-        WHERE (${publicProduct} OR (p.slug=$3 AND p.status='draft')) AND ($2::text IS NULL OR p.slug=$2)
-        ORDER BY p.featured DESC,p.position,p.title`, [live,slug || null,previewSlug]);
+        WHERE (${publicProduct} OR (p.slug=ANY($3::text[]) AND p.status='draft')) AND ($2::text IS NULL OR p.slug=$2)
+        ORDER BY p.featured DESC,p.position,p.title`, [live,slug || null,previewSlugs]);
       for (const card of cards) {
         if (card.preview_only) {
           card.payment_configured = false;

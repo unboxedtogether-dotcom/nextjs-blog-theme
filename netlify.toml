@@ -72,6 +72,18 @@ included_files = [
 ]
   external_node_modules = ["@napi-rs/canvas", "pdfjs-dist"]
 
+# Uploading the Food Intelligence edition renders its first page as the cover.
+[functions.admin-education]
+included_files = [
+  "node_modules/pdfjs-dist/package.json",
+  "node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+  "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+  "node_modules/pdfjs-dist/standard_fonts/**",
+  "node_modules/pdfjs-dist/cmaps/**",
+  "node_modules/pdfjs-dist/wasm/**",
+]
+  external_node_modules = ["@napi-rs/canvas", "pdfjs-dist"]
+
 # Private member, team and sign-in pages must never appear in search results.
 [[headers]]
   for = "/members/*"

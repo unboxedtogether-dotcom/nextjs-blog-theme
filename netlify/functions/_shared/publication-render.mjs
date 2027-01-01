@@ -30,6 +30,36 @@ export async function contentsOf(doc) {
   return links;
 }
 
+// The bitmap excludes annotations. Return only navigation for this authorised page,
+// using coordinates relative to the final image including the licence strip.
+async function pageLinks(doc, page, viewport, width, height) {
+  const links = [];
+  const annotations = await page.getAnnotations().catch(() => []);
+  for (const item of annotations.slice(0, 200)) {
+    if (item.subtype !== 'Link' || item.hidden || item.noView || !item.rect) continue;
+    try {
+      const [x1,y1] = viewport.convertToViewportPoint(item.rect[0],item.rect[1]);
+      const [x2,y2] = viewport.convertToViewportPoint(item.rect[2],item.rect[3]);
+      const x = Math.max(0,Math.min(x1,x2));
+      const y = Math.max(0,Math.min(y1,y2));
+      const w = Math.min(viewport.width,Math.max(x1,x2))-x;
+      const h = Math.min(viewport.height,Math.max(y1,y2))-y;
+      if (!(w > 0 && h > 0)) continue;
+      const rect = [x/width,y/height,w/width,h/height];
+      if (item.dest) {
+        const dest = typeof item.dest === 'string' ? await doc.getDestination(item.dest) : item.dest;
+        const ref = dest?.[0];
+        const index = Number.isInteger(ref) ? ref : ref && await doc.getPageIndex(ref);
+        if (Number.isInteger(index) && index >= 0 && index < doc.numPages) links.push({ rect, page:index+1 });
+      } else if (item.url && item.url.length <= 2048) {
+        const url = new URL(item.url);
+        if (url.protocol === 'https:' && !url.username && !url.password) links.push({rect,href:url.href});
+      }
+    } catch { /* Ignore unsupported links. They must never prevent reading. */ }
+  }
+  return links;
+}
+
 export async function renderPublicationPage(doc, number, licence = null) {
   const page = await doc.getPage(number);
   const base = page.getViewport({ scale: 1 });
@@ -59,5 +89,6 @@ export async function renderPublicationPage(doc, number, licence = null) {
     context.fillText(line, width / 2, height + 22, width - 20);
     context.fillText('Licensed for individual use · Unauthorised reproduction or distribution prohibited.', width / 2, height + 42, width - 20);
   }
-  return { image: canvas.toBuffer('image/png').toString('base64'), text, width, height:height+margin };
+  const links = await pageLinks(doc,page,viewport,width,height+margin);
+  return { links, image: canvas.toBuffer('image/png').toString('base64'), text, width, height:height+margin };
 }
