@@ -456,7 +456,7 @@ export default async function adminEducation(request,context) {
       if (action==='subscriptions') return await subscriptions(url,live);
       const [products,categories,versions,tiers,benefits,navigation,campaigns,plans]=await Promise.all([
         query(`SELECT p.*,price.amount,price.currency,price.stripe_product,price.stripe_price FROM education_products p LEFT JOIN education_prices price ON price.product=p.slug AND price.active AND price.livemode=$1 ORDER BY p.position,p.title`,[live]),
-        query('SELECT * FROM education_categories ORDER BY name'),query('SELECT id,product,edition,page_count,uploaded_at,published_at,uploaded_by,changes FROM education_versions ORDER BY uploaded_at DESC'),query('SELECT id,name FROM membership_tiers ORDER BY name'),query('SELECT * FROM education_membership_benefits'),query('SELECT links FROM education_navigation WHERE id=true'),query('SELECT * FROM education_campaigns ORDER BY priority DESC'),
+        query('SELECT * FROM education_categories ORDER BY name'),query('SELECT id,product,edition,page_count,uploaded_at,published_at,coalesce(published_at<=now(),false) AS released,uploaded_by,changes FROM education_versions ORDER BY uploaded_at DESC'),query('SELECT id,name FROM membership_tiers ORDER BY name'),query('SELECT * FROM education_membership_benefits'),query('SELECT links FROM education_navigation WHERE id=true'),query('SELECT * FROM education_campaigns ORDER BY priority DESC'),
         query(`SELECT ${planProjection} FROM membership_plans mp ${planJoins} ORDER BY mp.position,mp.name`,[live]),
       ]);
       const readiness=await productReadiness(deployment);
@@ -505,15 +505,18 @@ export default async function adminEducation(request,context) {
     } else if (action==='grant' && safeSlug(body.product) && text(body.member,100) && text(body.reason,1000)) {
       const expires=date(body.expires);
       if (body.expires && (!expires || new Date(expires)<=new Date())) return json({error:'Choose a future expiry date.'},400);
-      const result=await transaction(async (execute) => {
-        const [version]=await execute(`SELECT v.id,p.updates_included FROM education_products p JOIN education_versions v ON v.product=p.slug WHERE p.slug=$1 AND p.complimentary AND v.published_at<=now() ORDER BY v.published_at DESC LIMIT 1`,[body.product]);
+      // Any publication can be granted, whatever its price or status. It only
+      // needs a released edition, because that is what the member reads.
+      const refused=await transaction(async (execute) => {
+        const [version]=await execute(`SELECT v.id,p.updates_included FROM education_products p JOIN education_versions v ON v.product=p.slug WHERE p.slug=$1 AND v.published_at<=now() ORDER BY v.published_at DESC LIMIT 1`,[body.product]);
         const [member]=await execute('SELECT id FROM profiles WHERE id=$1',[body.member]);
-        if (!version || !member) return false;
+        if (!member) return json({error:'Member not found.'},404);
+        if (!version) return json({error:'This publication has no released edition yet. Upload its PDF and release the edition in Products and education first.'},409);
         const [entry]=await grant(execute,{userId:member.id,product:body.product,source:'complimentary',sourceRef:randomUUID(),version:version.id,updates:version.updates_included,actor:user.id,reason:text(body.reason,1000),expires});
         await audit(execute,user.id,'complimentary_granted',entry.id);
-        return true;
+        return null;
       });
-      if (!result) return json({error:'Member or eligible product not found.'},404);
+      if (refused) return refused;
     } else if (action==='revoke' && uuid(body.id)) {
       await transaction(async (execute) => {
         const [entry]=await execute(`UPDATE education_entitlements SET revoked_at=now() WHERE id=$1 AND source='complimentary' AND revoked_at IS NULL RETURNING id`,[body.id]);

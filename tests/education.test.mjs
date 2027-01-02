@@ -140,6 +140,34 @@ test('hidden products retain active access; complimentary revocation and downloa
   assert.equal((await call(education,first,`/api/education/publication/${store.PAID_GUIDE}/download`)).status,403);
 });
 
+test('an admin can grant any publication with a released edition, whatever its flags or status',async () => {
+  const slug='grant-any-draft';
+  const member={sub:randomUUID(),email:'grants@education.test',app_metadata:{roles:['member']}};
+  await store.query('INSERT INTO profiles(id,display_name) VALUES($1,$2)',[member.sub,'Grant Reader']);
+  await store.query(`INSERT INTO education_products(slug,category,title,author,summary,description,price_type) VALUES($1,'guides','Any guide','Team','Summary','','paid')`,[slug]);
+  const give=(product,person=admin,to=member.sub) => call(adminEducation,person,'/api/admin/education/grant',{member:to,product,reason:'Owner gift'});
+  const listed=async () => (await (await call(education,member,'/api/education/library')).json()).items.map((item) => item.slug).sort();
+
+  const early=await give(slug);
+  assert.equal(early.status,409);
+  assert.match((await early.json()).error,/no released edition/);
+  await store.query(`INSERT INTO education_versions(product,edition,asset_key,page_count) VALUES($1,'1','test-asset',1)`,[slug]);
+  assert.equal((await give(slug)).status,409,'an unreleased edition is never granted');
+  await store.query('UPDATE education_versions SET published_at=now() WHERE product=$1',[slug]);
+  const {versions}=await (await call(adminEducation,admin,'/api/admin/education/settings')).json();
+  assert.equal(versions.find((item) => item.product===slug).released,true);
+
+  assert.equal((await give(slug,second)).status,403);
+  assert.equal((await give(slug,admin,'nobody')).status,404);
+  assert.equal((await give(slug)).status,200);
+  assert.equal((await give(store.FREE_GUIDE)).status,200);
+  assert.deepEqual(await listed(),[store.FREE_GUIDE,slug].sort());
+
+  const [entry]=await store.query('SELECT id FROM education_entitlements WHERE user_id=$1 AND product=$2',[member.sub,slug]);
+  assert.equal((await call(adminEducation,admin,'/api/admin/education/revoke',{id:entry.id})).status,200);
+  assert.deepEqual(await listed(),[store.FREE_GUIDE]);
+});
+
 test('reader notes, bookmarks and reading position stay private and cross-origin writes are refused',async () => {
   const {withMemberAccess}=await import('../netlify/functions/_shared/member-access.mjs');
   const [version]=await store.query('SELECT id FROM education_versions WHERE product=$1',[store.FREE_GUIDE]);
