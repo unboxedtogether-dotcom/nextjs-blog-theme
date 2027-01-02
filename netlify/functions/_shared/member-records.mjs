@@ -1,6 +1,7 @@
 import { getDatabase } from '@netlify/database';
 import { SCORING_VERSION } from '../../../utils/progress-checkin.mjs';
 import { isUuid } from './progress-store.mjs';
+import { exportKnowledge } from './knowledge/export.mjs';
 
 const db = getDatabase();
 
@@ -109,7 +110,7 @@ export const exportNotIncluded = [
 // member role, so they are read as the table owner; every query is limited to
 // the id from the verified session.
 export async function loadAccountExport(userId) {
-  const [referrals, bookReviews, supplierSuggestions, interestRecords, emails, orders, libraryAccess, readingProgress, readingNotes, subscriptions, invoices, legacyBaselines, legacyCheckins] = await Promise.all([
+  const [referrals, bookReviews, supplierSuggestions, interestRecords, emails, orders, libraryAccess, readingProgress, readingNotes, subscriptions, invoices, legacyBaselines, legacyCheckins, knowledgeChallenge] = await Promise.all([
     db.sql`SELECT recipient_name, recipient_email, share_referrer_name, shared_at, shared_via, first_opened_at, registered_at, created_at FROM member_referrals WHERE referrer_user_id = ${userId} ORDER BY created_at`,
     db.sql`SELECT display_name, email, rating, headline, body, purchase_location, publication_consent, consent_given_at, status, created_at, published_at FROM book_reviews WHERE member_user_id = ${userId} ORDER BY created_at`,
     db.sql`SELECT kind, status, business_name, categories, location, postal_code, contact_name, contact_email, contact_phone, website, details, publish_permission, submitted_at FROM supplier_applications WHERE submitted_by_user_id = ${userId} ORDER BY submitted_at`,
@@ -131,12 +132,14 @@ export async function loadAccountExport(userId) {
     db.sql`SELECT number, status, amount_paid, amount_refunded, currency, hosted_invoice_url, period_start, period_end, paid_at FROM membership_invoices WHERE user_id = ${userId} ORDER BY created_at`,
     db.sql`SELECT improvement_goals, general_wellbeing_score, energy_score, focus_score, sleep_score, digestion_score, ingredient_list_exposure, barriers, desired_features, submitted_at, updated_at FROM legacy_member_baselines WHERE user_id = ${userId}`,
     db.sql`SELECT general_wellbeing_score, energy_score, focus_score, sleep_score, digestion_score, created_at FROM legacy_member_progress_checkins WHERE user_id = ${userId} ORDER BY created_at`,
+    exportKnowledge(userId),
   ]);
   return {
     referrals, bookReviews, supplierSuggestions, interestRecords, emails,
     purchases: { orders, libraryAccess, readingProgress, readingNotes },
     membershipBilling: { subscriptions, invoices },
     earlierRecords: { baselines: legacyBaselines, checkIns: legacyCheckins },
+    knowledgeChallenge,
     notIncluded: exportNotIncluded,
   };
 }

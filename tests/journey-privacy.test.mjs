@@ -149,8 +149,8 @@ describe('journey privacy', () => {
   // Fails when a table with member data is added without deciding about export.
   test('every table that holds member data is exported or deliberately left out', async () => {
     const { rows } = await db.query("SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name IN ('user_id', 'member_user_id', 'referrer_user_id', 'submitted_by_user_id', 'linked_member_user_id')");
-    const source = readFileSync(new URL('../netlify/functions/_shared/member-records.mjs', import.meta.url), 'utf8');
-    const leftOut = ['member_admins', 'questionnaire_admin_access_log', 'email_outbox_backup_016', 'education_checkout_locks', 'education_reader_limits', 'membership_stripe_customers'];
+    const source = ['member-records.mjs', 'knowledge/export.mjs'].map((file) => readFileSync(new URL(`../netlify/functions/_shared/${file}`, import.meta.url), 'utf8')).join('\n');
+    const leftOut = ['member_admins', 'questionnaire_admin_access_log', 'email_outbox_backup_016', 'education_checkout_locks', 'education_reader_limits', 'membership_stripe_customers', 'kc_google_sign_ins'];
     assert.deepEqual(rows.map((row) => row.table_name).filter((table) => !leftOut.includes(table) && !new RegExp(`(FROM|JOIN) ${table}\\b`).test(source)), []);
   });
 
