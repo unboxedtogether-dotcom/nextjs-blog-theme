@@ -73,6 +73,15 @@ export default function Dashboard({ initial, email, seo, notice = null }) {
             <strong>{challengeButton.label} →</strong>
           </Link>
 
+          {process.env.NEXT_PUBLIC_KNOWLEDGE_PREVIEW === '1' && (
+            <Link className="dashboard-card dashboard-card-primary" href="/knowledge-challenge">
+              <span>New in this preview</span>
+              <h2>The Knowledge Challenge</h2>
+              <p>What’s really in your food? Ten questions, no timer, and a badge for every level you pass.</p>
+              <strong>Play now →</strong>
+            </Link>
+          )}
+
           <section className="dashboard-card" aria-labelledby="dashboard-library"><span>My overview</span><h2 id="dashboard-library">Recently added to My Library</h2>
             {resources?.items?.length ? <ul>{resources.items.slice(0,3).map((item) => <li key={item.slug}><Link href={item.online?`/members/reader/${item.slug}?version=${item.list[0].version_id}`:'/members/library'}>{item.title}</Link> · {dateLabel(item.list[0].date_added)}</li>)}</ul> : <p>Find guides and practical resources in Library.</p>}
             <div className="edu-actions"><Link href="/members/library">Open My Library →</Link><Link href="/education">Browse the Library →</Link></div>

@@ -23,6 +23,7 @@ import AdminQuestionnaires from '../../components/members/AdminQuestionnaires';
 import AdminFoodLibrary from '../../components/members/AdminFoodLibrary';
 import AdminBarcodeChallenge, { Testimonials } from '../../components/members/AdminBarcodeChallenge';
 import AdminFoodNetwork from '../../components/members/AdminFoodNetwork';
+import AdminKnowledge from '../../components/members/AdminKnowledge';
 import AdminSystemStatus from '../../components/members/AdminSystemStatus';
 import { AdminEducation, AdminEducationSales, AdminSubscriptions } from '../../components/education/AdminEducation';
 
@@ -86,6 +87,7 @@ export default function AdminArea() {
       case 'navigation': return <AdminEducation key={sectionKey} section="Navigation" />;
       case 'sales': return <AdminEducationSales key={sectionKey} initialFilters={{ status: param('status'), fulfilment: param('fulfilment') }} onOpenMember={openMember} />;
       case 'subscriptions': return <AdminSubscriptions key={sectionKey} initialFilters={{ status: param('status') }} onOpenMember={openMember} />;
+      case 'knowledge': return <AdminKnowledge />;
       case 'food': return <AdminFoodLibrary />;
       case 'food_network': return <AdminFoodNetwork key={sectionKey} initialStatus={param('status')} />;
       case 'reviews': return <AdminReviews key={sectionKey} initialStatus={param('status')} onChanged={refreshAttention} />;

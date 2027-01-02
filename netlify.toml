@@ -84,6 +84,10 @@ included_files = [
 ]
   external_node_modules = ["@napi-rs/canvas", "pdfjs-dist"]
 
+# Fonts and artwork for the Knowledge Challenge certificate.
+[functions.knowledge-challenge]
+  included_files = ["netlify/private/knowledge-challenge/**"]
+
 # Private member, team and sign-in pages must never appear in search results.
 [[headers]]
   for = "/members/*"
@@ -114,6 +118,24 @@ included_files = [
   for = "/api/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/knowledge-challenge"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/knowledge-challenge/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+
+# Product pictures rarely change, so a phone keeps them between rounds.
+[[headers]]
+  for = "/images/knowledge-challenge/food/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800, stale-while-revalidate=2592000"
 
 # Plain-language summary for AI assistants (https://llmstxt.org).
 [[headers]]

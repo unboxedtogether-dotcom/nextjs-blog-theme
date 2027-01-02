@@ -16,7 +16,7 @@ export const adminGroups = [
     key: 'commerce', label: 'Products & payments', icon: 'cart',
     items: [['education', 'Products and education'], ['plans', 'Membership plans'], ['sales', 'Orders and sales'], ['subscriptions', 'Subscriptions'], ['complimentary', 'Complimentary access'], ['promotions', 'Promotions and banners']],
   },
-  { key: 'content', label: 'Food & content', icon: 'leaf', items: [['food', 'Food Library'], ['food_network', 'Local Food Network'], ['reviews', 'Book reviews']] },
+  { key: 'content', label: 'Food & content', icon: 'leaf', items: [...(process.env.NEXT_PUBLIC_KNOWLEDGE_PREVIEW === '1' ? [['knowledge', 'Knowledge Challenge']] : []), ['food', 'Food Library'], ['food_network', 'Local Food Network'], ['reviews', 'Book reviews']] },
   { key: 'settings', label: 'Team & settings', icon: 'settings', items: [['types', 'Member types'], ['access', 'Admin access'], ['audit', 'Activity and audit history'], ['navigation', 'Website navigation'], ['status', 'System status']] },
 ];
 
